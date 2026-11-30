@@ -54,6 +54,7 @@ declare global {
       total: number;
       roll: number;
       lateral: number;
+      landLateral?: number;
     }
     
 
@@ -85,7 +86,7 @@ declare global {
       shot?: Shot;
       club?: Club;
       surface?: string;
-      player?: Player;
+      player?: Omit<Player, 'clubs'>;
       startPosition?: [number, number, number];
       landPosition?: [number, number, number];
       endPosition?: [number, number, number];

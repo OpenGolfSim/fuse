@@ -7,6 +7,7 @@ import { QualityMode } from '@/utils/quality';
 import { ballShadowUniforms } from '@/shaders/lightmap';
 
 const FIXED_DT = 1 / 60;
+const SAMPLE_EVERY_N_STEPS = 4;
 
 export interface GolfBallEvents {
   beforeShotEnd: (event: ShotEndEvent) => void,
@@ -37,6 +38,8 @@ export type ShotStats = {
   startPosition?: THREE.Vector3;
   landPosition?: THREE.Vector3;
   endPosition?: THREE.Vector3;
+  landLateral?: number;
+  landSampleIndex?: number;
   heightSamples: number[];
   distanceSamples: number[];
   lateralSamples: number[];
@@ -67,7 +70,8 @@ export class GolfBall extends EventEmitter<GolfBallEvents> {
   #timeout?: number;
   #scene: THREE.Scene;
   #accumulator: 0;
-  #frameNum: 0;
+  #physicsStep: number;
+  #isBallAtRest: boolean;
   lastShot?: OpenGolfSim.Shot;
   ballMaterial: THREE.MeshBasicMaterial;
   groundMeshes: THREE.Mesh[];
@@ -85,7 +89,8 @@ export class GolfBall extends EventEmitter<GolfBallEvents> {
     this.qualityLevel = options.qualityLevel ?? QualityMode.Low;
     this.#scene = scene;
     this.#accumulator = 0;
-    this.#frameNum = 0;
+    this.#physicsStep = 0;
+    this.#isBallAtRest = false;
     this.startPoint = new THREE.Vector3(0, 0, 0);
     this.aimPoint = new THREE.Vector3(0, 0, 0);
     this.isShotActive = false;
@@ -123,7 +128,7 @@ export class GolfBall extends EventEmitter<GolfBallEvents> {
     
     this.aimAt(aimPoint)
   
-    this.#frameNum = 0;
+    this.#physicsStep = 0;
     
     this.physics.reset(this.object.position, holePoint);
   }
@@ -158,6 +163,10 @@ export class GolfBall extends EventEmitter<GolfBallEvents> {
     if (event.surface) {
       this.stats.surface = event.surface;
     }
+    // Capture the exact rest position as the final sample, then stop sampling
+    this.#updateStats(true);
+    this.#isBallAtRest = true;
+
     // if (event.isInWater) {
     //   this.isShotActive = false;
     //   this.emit('shotEnded', event);
@@ -205,6 +214,9 @@ export class GolfBall extends EventEmitter<GolfBallEvents> {
     this.stats = createDefaultStats();
 
     this.#accumulator = 0;
+    this.#physicsStep = 0;
+    this.#isBallAtRest = false;
+
     console.log('Shot launched, accumulator reset');
 
     if (this.trail) {
@@ -241,6 +253,8 @@ export class GolfBall extends EventEmitter<GolfBallEvents> {
       while (this.#accumulator >= FIXED_DT) {
         this.physics.update(FIXED_DT);
         this.trail?.onPhysicsStep(this.isShotActive);
+        this.#updateStats();
+        this.#physicsStep++;
         this.#accumulator -= FIXED_DT;
         steps++;
       }
@@ -256,35 +270,42 @@ export class GolfBall extends EventEmitter<GolfBallEvents> {
     if (this.trail) {
       this.trail.update(this.isShotActive);
     }
+  }
+  #updateStats(forceSample = false) {
+    if (!this.isShotActive || this.#isBallAtRest || !this.object) return;
 
-    if (this.isShotActive && this.object) {
-      const height = this.object.position.y - this.startPoint.y;
+    const height = this.object.position.y - this.startPoint.y;
 
-      if (height > this.stats.apex) {
-        this.stats.apex = height;
+    if (height > this.stats.apex) {
+      this.stats.apex = height;
+    }
+    this.stats.total = this.startPoint.distanceTo(this.object.position);
+
+    if (!this.physics?.isLanded) {
+      this.stats.carry = this.stats.total;
+    } else {
+      this.stats.roll = this.stats.total - this.stats.carry;
+    }
+    
+    this.stats.lateral = this.getLateralDistance(this.startPoint, this.aimPoint, this.object.position);
+
+    let isLandingStep = false;
+    if (this.physics?.isLanded && !this.stats.landPosition) {
+      this.stats.landPosition = this.object.position.clone();
+      this.stats.landLateral = this.stats.lateral;
+      isLandingStep = true;
+    }
+
+    // Always sample the landing step so the flight path ends exactly at the landing point
+    if (forceSample || isLandingStep || this.#physicsStep % SAMPLE_EVERY_N_STEPS === 0) {
+      this.stats.heightSamples.push(height);
+      this.stats.lateralSamples.push(this.stats.lateral);
+      this.stats.distanceSamples.push(this.stats.total);
+      if (isLandingStep) {
+        this.stats.landSampleIndex = this.stats.heightSamples.length - 1;
       }
-      this.stats.total = this.startPoint.distanceTo(this.object.position);
-
-      if (!this.physics?.isLanded) {
-        this.stats.carry = this.stats.total;
-      } else {
-        this.stats.roll = this.stats.total - this.stats.carry;
-      }
-      this.stats.lateral = this.getLateralDistance(this.startPoint, this.aimPoint, this.object.position);
-
-      if (this.physics?.isLanded && !this.stats.landPosition) {
-        this.stats.landPosition = this.object.position.clone();
-      }
-
-      if (this.#frameNum % 4 === 0) {
-        this.stats.heightSamples.push(height);
-        this.stats.lateralSamples.push(this.stats.lateral);
-        this.stats.distanceSamples.push(this.stats.total);
-      }
-      this.#frameNum++;
     }
   }
-  
   getLateralDistance(startPoint: THREE.Vector3, aimPoint: THREE.Vector3, ballPosition: THREE.Vector3) {
     // Direction vector from start to aim (XZ plane only)
     const lineDir = new THREE.Vector2(

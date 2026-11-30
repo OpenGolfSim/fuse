@@ -170,6 +170,8 @@ export class AppBridge extends EventEmitter<EventMap> {
       lateralSamples,
       heightSamples,
       distanceSamples,
+      landSampleIndex,
+      landLateral,
       surface,
       apex,
       lateral,
@@ -178,22 +180,34 @@ export class AppBridge extends EventEmitter<EventMap> {
       roll
     } = stats || {};
 
+    // Round to the nearest centimeter
+    const round = (value: number) => Math.round(value * 100) / 100;
+
+    // Keep only the in-air portion of the shot (launch -> landing)
+    const flightEnd = (landSampleIndex ?? heightSamples.length - 1) + 1;
+    // avoid sending full bag
+    const { clubs, ...playerResult } = player;
+
     const update: OpenGolfSim.ShotResultEvent = {
       type: 'result',
-      data: { apex, lateral, carry, total, roll },
+      data: {
+        apex: round(apex),
+        lateral: round(lateral),
+        landLateral: landLateral !== undefined ? round(landLateral) : undefined,
+        carry: round(carry),
+        total: round(total),
+        roll: round(roll),
+      },
       shot,
-      player,
+      player: playerResult,
       club,
       surface,
-      startPosition: startPosition?.toArray(),
-      endPosition: endPosition?.toArray(),
-      landPosition: landPosition?.toArray(),
-      lateralSamples: [],
-      heightSamples: [],
-      distanceSamples: [],
-      // lateralSamples,
-      // heightSamples,
-      // distanceSamples,
+      startPosition: startPosition?.toArray().map(round) as [number, number, number] | undefined,
+      endPosition: endPosition?.toArray().map(round) as [number, number, number] | undefined,
+      landPosition: landPosition?.toArray().map(round) as [number, number, number] | undefined,
+      heightSamples: heightSamples.slice(0, flightEnd).map(round),
+      distanceSamples: distanceSamples.slice(0, flightEnd).map(round),
+      lateralSamples: lateralSamples.slice(0, flightEnd).map(round)
     }
     this.sendMessage(update);
   }
