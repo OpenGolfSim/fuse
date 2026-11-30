@@ -1,6 +1,6 @@
 import styles from '@/css/ui.module.css';
 import { UIElementBase } from './UIElementBase';
-import { UnitConversions } from '@/utils/units';
+import { UnitConversions, type UnitsAware } from '@/utils/units';
 
 type UIDispersionChartOptions = {
   units?: OpenGolfSim.SetupData['units'];
@@ -32,7 +32,7 @@ type Shot = { lateral: number, distance: number };
  * launches, updateLive() each frame with GolfBall stats samples, and
  * addShot() when the shot ends.
  */
-export class UIDispersionChart extends UIElementBase {
+export class UIDispersionChart extends UIElementBase implements UnitsAware {
   units: OpenGolfSim.SetupData['units'];
   canvas: HTMLCanvasElement;
 
@@ -77,7 +77,7 @@ export class UIDispersionChart extends UIElementBase {
   }
 
   /** Switches units in place; axis labels and conversions update on redraw. */
-  setUnits(units: OpenGolfSim.SetupData['units']) {
+  setUnits(units: OpenGolfSim.MeasurementUnits) {
     if (!units || units === this.units) return;
     this.units = units;
     this.#draw();

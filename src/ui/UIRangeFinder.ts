@@ -1,11 +1,11 @@
 import styles from '@/css/ui.module.css';
-import { UnitConversions } from '@/utils/units';
+import { UnitConversions, type UnitsAware } from '@/utils/units';
 
 type UIRangeFinderOptions = {
   units?: OpenGolfSim.MeasurementUnits;
 }
 
-export class UIRangeFinder {
+export class UIRangeFinder implements UnitsAware {
   element: Element | null;
   wrapper: HTMLElement;
   distanceValue: HTMLElement;

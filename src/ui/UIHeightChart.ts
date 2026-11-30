@@ -1,6 +1,6 @@
 import styles from '@/css/ui.module.css';
 import { UIElementBase } from './UIElementBase';
-import { UnitConversions } from '@/utils/units';
+import { UnitConversions, type UnitsAware } from '@/utils/units';
 
 type UIHeightChartOptions = {
   units?: OpenGolfSim.SetupData['units'];
@@ -27,7 +27,7 @@ type Trace = { heights: number[], distances: number[] };
  * launches, and updateLive() each frame with GolfBall stats samples —
  * redraws are skipped when no new samples have arrived.
  */
-export class UIHeightChart extends UIElementBase {
+export class UIHeightChart extends UIElementBase implements UnitsAware {
   units: OpenGolfSim.SetupData['units'];
   canvas: HTMLCanvasElement;
 
@@ -72,7 +72,7 @@ export class UIHeightChart extends UIElementBase {
   }
 
   /** Switches units in place; axis labels and conversions update on redraw. */
-  setUnits(units: OpenGolfSim.SetupData['units']) {
+  setUnits(units: OpenGolfSim.MeasurementUnits) {
     if (!units || units === this.units) return;
     this.units = units;
     this.#draw();

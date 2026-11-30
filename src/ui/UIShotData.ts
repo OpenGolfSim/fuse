@@ -1,6 +1,6 @@
 import Sortable from 'sortablejs';
 import styles from '@/css/ui.module.css';
-import { UnitConversions } from '@/utils/units';
+import { UnitConversions, type UnitsAware } from '@/utils/units';
 import { ClubEstimate } from '@/physics/estimator';
 
 type ShotDataGridOptionId = keyof OpenGolfSim.Shot | keyof OpenGolfSim.ShotResult | keyof ClubEstimate;
@@ -23,15 +23,15 @@ export type UIShotDataOptions = {
   };
 }
 
-export class UIShotData {
+export class UIShotData implements UnitsAware {
   element: Element;
   wrapper: HTMLElement;
   gridOptions: ShotDataGridOption[];
   units: OpenGolfSim.SetupData['units'];
   #sortable?: Sortable;
-  #speedUnit: string;
-  #distanceUnit: string;
-  #heightUnit: string;
+  #speedUnit!: string;
+  #distanceUnit!: string;
+  #heightUnit!: string;
   #lastData: Partial<OpenGolfSim.Shot & OpenGolfSim.ShotResult & ClubEstimate> = {};
 
   constructor(element: string | Element, options: UIShotDataOptions = {}) {
@@ -50,9 +50,7 @@ export class UIShotData {
 
     this.units = options.units ?? 'metric';
 
-    this.#speedUnit = this.units === 'imperial' ? 'MPH' : 'm/s';
-    this.#distanceUnit = this.units === 'imperial' ? 'YD' : 'm';
-    this.#heightUnit = this.units === 'imperial' ? 'FT' : 'm';
+    this.#setUnitNames();
 
     const unitConvert = (val: number) => {
       if (this.units === 'imperial' && val > 0 && val < 5) {
@@ -164,12 +162,10 @@ export class UIShotData {
   }
 
   /** Switches units in place and re-renders the last values. */
-  setUnits(units: OpenGolfSim.SetupData['units']) {
+  setUnits(units: OpenGolfSim.MeasurementUnits) {
     if (!units || units === this.units) return;
     this.units = units;
-    this.#speedUnit = units === 'imperial' ? 'MPH' : 'm/s';
-    this.#distanceUnit = units === 'imperial' ? 'YD' : 'm';
-    this.#heightUnit = units === 'imperial' ? 'FT' : 'm';
+    this.#setUnitNames();
 
     for (const option of this.gridOptions) {
       if (option.id === 'ballSpeed') option.units = this.#speedUnit;
@@ -184,6 +180,12 @@ export class UIShotData {
     }
 
     this.#updateGrid(this.#lastData);
+  }
+
+  #setUnitNames() {
+    this.#speedUnit = this.units === 'imperial' ? 'MPH' : 'm/s';
+    this.#distanceUnit = this.units === 'imperial' ? 'YD' : 'm';
+    this.#heightUnit = this.units === 'imperial' ? 'FT' : 'm';
   }
 
   #updateGrid(data: Partial<OpenGolfSim.Shot & OpenGolfSim.ShotResult & ClubEstimate>) {

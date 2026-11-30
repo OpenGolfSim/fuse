@@ -3,6 +3,30 @@ import { GroundUtils } from '@/physics/groundPhysics';
 
 export type AimKeys = { left: boolean, right: boolean, forward: boolean, backward: boolean };
 
+/** Camera values a player can tune. Distances in metres, angles in degrees. */
+export type CameraSettingsValues = {
+  /** Sideways shift of the view as a percentage of screen width; positive moves the ball right. */
+  cameraOffset: number;
+  /** Camera height above the ball while aiming. */
+  cameraHeight: number;
+  /** How far behind the ball the camera sits while aiming; with auto-position this is the closest it may get. */
+  cameraDistance: number;
+  /** Vertical field of view while aiming, at the longest shots. */
+  cameraFov: number;
+  /** Camera height above the ball while following a shot. */
+  followHeight: number;
+  /** How far behind the ball the camera trails while following a shot. */
+  followDistance: number;
+  /** Vertical field of view while following a shot. */
+  followFov: number;
+  /** Seconds after launch before the camera starts following the ball. */
+  followDelay: number;
+  /** How tightly the camera chases the ball in 1/s; lower is floatier. */
+  followSmoothing: number;
+  /** Aim adjustment speed in degrees per second. */
+  aimSpeed: number;
+};
+
 type ShotPerspectiveCameraOptions = {
   fov?: number,
   near?: number,
@@ -38,6 +62,10 @@ export class ShotPerspectiveCamera extends THREE.PerspectiveCamera {
   aimSpeed: number;
   aimKeys: AimKeys;
   trackingDelay: number;
+  /** Closest the auto-positioned camera may sit behind the ball. */
+  minDistance = 12;
+  /** Position damping in 1/s while following a shot. */
+  followSmoothing = 2.5;
   
   #lastGroundCheck: THREE.Vector3;
   #groundY: number;
@@ -100,6 +128,46 @@ export class ShotPerspectiveCamera extends THREE.PerspectiveCamera {
       window.addEventListener('resize', this._handleResize.bind(this));
     }
     requestAnimationFrame(() => this._handleResize());
+  }
+
+  /** True when the key names one of this camera's settings. */
+  isSettingKey(key: string): key is keyof CameraSettingsValues {
+    return key in this.getSettings();
+  }
+
+  /** Current values of everything in `CameraSettingsValues`. */
+  getSettings(): CameraSettingsValues {
+    return {
+      cameraOffset: -this.cameraOffsetX * 100,
+      cameraHeight: this.cameraOffsetYZ[0],
+      cameraDistance: this.autoPosition ? this.minDistance : this.cameraOffsetYZ[1],
+      cameraFov: this.originalFov,
+      followHeight: this.cameraTrackingOffsetYZ[0],
+      followDistance: this.cameraTrackingOffsetYZ[1],
+      followFov: this.cameraTrackingFov,
+      followDelay: this.trackingDelay / 1000,
+      followSmoothing: this.followSmoothing,
+      aimSpeed: this.aimSpeed,
+    };
+  }
+
+  /**
+   * Applies tuned values. Call `setPositions` afterwards so the aim view picks
+   * up height, distance and field of view.
+   */
+  applySettings(values: Partial<CameraSettingsValues>) {
+    const current = this.getSettings();
+    const next = { ...current, ...values };
+    this.cameraOffsetX = -(next.cameraOffset / 100);
+    this.#activeFrustumOffset = this.cameraOffsetX;
+    this.cameraOffsetYZ = [next.cameraHeight, this.autoPosition ? this.cameraOffsetYZ[1] : next.cameraDistance];
+    if (this.autoPosition) this.minDistance = next.cameraDistance;
+    this.originalFov = next.cameraFov;
+    this.cameraTrackingOffsetYZ = [next.followHeight, next.followDistance];
+    this.cameraTrackingFov = next.followFov;
+    this.trackingDelay = next.followDelay * 1000;
+    this.followSmoothing = next.followSmoothing;
+    this.aimSpeed = next.aimSpeed;
   }
 
   setScene(scene?: THREE.Object3D | THREE.Object3D[]) {
@@ -196,8 +264,8 @@ export class ShotPerspectiveCamera extends THREE.PerspectiveCamera {
       }
   
       const zOffset = (lo + hi) / 2;
-      const minZ = 12; // don't crowd the ball on short shots
-      finalZ = Math.max(zOffset, minZ);
+      // don't crowd the ball on short shots
+      finalZ = Math.max(zOffset, this.minDistance);
     }
 
     // this.staticCamPos.copy(startPoint).addScaledVector(back, zOffset);
@@ -265,7 +333,7 @@ export class ShotPerspectiveCamera extends THREE.PerspectiveCamera {
 
   track(dt: number, startPoint: THREE.Vector3, targetPosition: THREE.Vector3) {
     if (dt && this.isTracking) {
-      const posSmooth  = 1 - Math.exp(-dt * 2.5);
+      const posSmooth  = 1 - Math.exp(-dt * this.followSmoothing);
       const lookSmooth = 1 - Math.exp(-dt * 3.5);
       const tmpBack = this.#tmpBack.copy(this.shotDirection).negate();
 

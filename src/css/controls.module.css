@@ -1,0 +1,527 @@
+@import url('./root.css');
+
+/* --------------------------------------------------------------------------
+   Shared UI controls
+
+   The one place for reusable control styling: overlays, panels, scroll areas,
+   rows, buttons, segmented controls and sliders. Sizes come from the control
+   tokens in root.css; add .compact to a container for dense debug panels.
+
+   Component styles in ui.module.css only place and size their own container
+   and build the inside from these classes. A new kind of control is added
+   here, not restyled per component.
+   -------------------------------------------------------------------------- */
+
+/* Density: smaller controls for debug and tuning panels. Every control below
+   reads these tokens, so this one block retunes all of them. */
+.compact {
+  --control-height: 26px;
+  --control-pad-x: 6px;
+  --control-font-size: 11px;
+  --control-label-font-size: 12px;
+  --control-radius: var(--border-radius);
+  --control-gap: 6px;
+  --row-columns: 110px minmax(0, 1fr);
+  --row-gap: 8px;
+  --row-min-height: 22px;
+  --segment-min-width: 0px;
+  --segment-flex: 1 1 0;
+  --slider-width: 100%;
+  --slider-height: 16px;
+  --slider-track-height: 4px;
+  --slider-thumb-size: 12px;
+  --slider-value-width: 56px;
+  --panel-pad-y: 10px;
+  --panel-pad-x: 10px;
+  --panel-gap: 4px;
+  --panel-radius: var(--border-radius);
+  --panel-title-font-size: 12px;
+  --tab-width: 38px;
+  --tab-icon-size: 22px;
+}
+
+/* Overlay ------------------------------------------------------------------- */
+
+/* Modal backdrop that centres one panel. Add .overlayOpen to show it. */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-modal);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: max(clamp(12px, 2vh, 24px), env(safe-area-inset-top))
+           max(clamp(12px, 2vh, 24px), env(safe-area-inset-right))
+           max(clamp(12px, 2vh, 24px), env(safe-area-inset-bottom))
+           max(clamp(12px, 2vh, 24px), env(safe-area-inset-left));
+  background: var(--overlay-bg);
+  backdrop-filter: blur(6px);
+}
+
+.overlayOpen {
+  display: flex;
+}
+
+/* Panel --------------------------------------------------------------------- */
+
+/* Card surface: a fixed header above a body that scrolls. The component's own
+   class sets width, max-height and position. */
+.panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--panel-border-color);
+  border-radius: var(--panel-radius);
+  background: var(--bg-color-solid);
+  box-shadow: var(--panel-shadow);
+  font-family: var(--font-family);
+  color: var(--text-color);
+}
+
+/* Title row. Also resets a <button>, so a header can toggle .panelCollapsed. */
+.panelHeader {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: var(--panel-pad-y) var(--panel-pad-x) var(--panel-gap);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: var(--panel-title-font-size);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-align: left;
+}
+
+button.panelHeader {
+  cursor: pointer;
+}
+
+/* Rows, headings and actions; pair with .scrollArea when it can overflow. */
+.panelBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--panel-gap);
+  padding: 0 var(--panel-pad-x) var(--panel-pad-y);
+}
+
+/* Padded block between the header and the body, e.g. a status line and
+   transport buttons that stay put while the body scrolls. */
+.panelSection {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--panel-gap);
+  padding: 0 var(--panel-pad-x) var(--panel-gap);
+}
+
+.panelCollapsed .panelHeader {
+  padding-bottom: var(--panel-pad-y);
+}
+
+.panelCollapsed > :not(.panelHeader) {
+  display: none;
+}
+
+/* Shrunk to its pinned .panelSection, e.g. transport buttons that leave the
+   view behind the panel clear. */
+.panelBar > :not(.panelSection) {
+  display: none;
+}
+
+.panelBar > .panelSection {
+  padding-top: var(--panel-pad-y);
+  padding-bottom: var(--panel-pad-y);
+}
+
+/* Scroll area --------------------------------------------------------------- */
+
+/* Vertical scroller with the interface-palette scrollbar: a rounded primary
+   thumb on a faint track. The transparent borders plus padding-box clip make
+   the bar look thinner than its hit area; the track margin keeps the thumb
+   clear of a rounded panel corner. */
+.scrollArea {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.scrollArea::-webkit-scrollbar {
+  width: 12px;
+}
+
+.scrollArea::-webkit-scrollbar-button {
+  display: none;
+}
+
+.scrollArea::-webkit-scrollbar-track {
+  margin: 12px 0;
+  border: 4px solid transparent;
+  border-radius: 999px;
+  background: var(--scroll-track-color);
+  background-clip: padding-box;
+}
+
+.scrollArea::-webkit-scrollbar-thumb {
+  border: 4px solid transparent;
+  border-radius: 999px;
+  background: var(--primary-color);
+  background-clip: padding-box;
+}
+
+.scrollArea::-webkit-scrollbar-thumb:hover {
+  background-color: var(--primary-color-light);
+}
+
+/* Firefox has no ::-webkit-scrollbar; the standard properties get it close. */
+@supports not selector(::-webkit-scrollbar) {
+  .scrollArea {
+    scrollbar-width: thin;
+    scrollbar-color: var(--primary-color) transparent;
+  }
+}
+
+/* Rows and text ------------------------------------------------------------- */
+
+/* A label beside its control. Columns come from --row-columns, so dense panels
+   line their controls up and portrait phones stack the label above. */
+.row {
+  display: grid;
+  grid-template-columns: var(--row-columns);
+  align-items: center;
+  gap: var(--row-gap);
+  min-height: var(--row-min-height);
+}
+
+/* A row with one full-width control and no label. */
+.rowFull {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.label {
+  min-width: 0;
+  font-size: var(--control-label-font-size);
+  font-weight: 500;
+}
+
+/* Small uppercase divider between groups of rows. */
+.sectionHeading {
+  margin-top: var(--control-gap);
+  padding-top: var(--control-gap);
+  border-top: 1px solid var(--border-color);
+  font-size: calc(var(--control-font-size) * 0.9);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-disabled);
+}
+
+/* Secondary text: status lines, hints and readouts. */
+.caption {
+  font-size: var(--control-font-size);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-color-secondary);
+}
+
+/* Buttons ------------------------------------------------------------------- */
+
+.button {
+  box-sizing: border-box;
+  min-width: 0;
+  height: var(--control-height);
+  padding: 0 var(--control-pad-x);
+  border: 1.5px solid var(--border-color);
+  border-radius: var(--control-radius);
+  background: transparent;
+  color: var(--text-color);
+  font-family: var(--font-family);
+  font-size: var(--control-font-size);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+/* Toggled on: segmented options and toggle buttons set aria-pressed. */
+.button[aria-pressed='true'] {
+  border-color: var(--primary-color);
+  color: var(--primary-color);
+}
+
+.buttonPrimary {
+  border-color: var(--primary-color);
+  background: var(--primary-color);
+  color: var(--bg-color-solid);
+  font-weight: 800;
+}
+
+.buttonBlock {
+  width: 100%;
+}
+
+/* Hover only where a pointer can hover, so a tap does not leave it stuck on. */
+@media (hover: hover) {
+  .button:hover {
+    background: var(--hover-bg-color);
+    color: var(--text-color);
+  }
+
+  .buttonPrimary:hover {
+    border-color: var(--primary-color-light);
+    background: var(--primary-color-light);
+    color: var(--bg-color-solid);
+  }
+}
+
+/* Equal-width buttons side by side. */
+.buttonRow {
+  display: flex;
+  gap: var(--control-gap);
+}
+
+.buttonRow > .button {
+  flex: 1 1 0;
+}
+
+/* Full-width panel actions stacked under the rows. */
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--control-gap);
+  margin-top: var(--panel-gap);
+}
+
+/* Panel footer: buttons side by side on one line, pinned bottom right under
+   the scrolling body. */
+.footer {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--control-gap);
+  padding: var(--panel-gap) var(--panel-pad-x) var(--panel-pad-y);
+  border-top: 1px solid var(--border-color);
+}
+
+/* Segmented control --------------------------------------------------------- */
+
+/* One-of-many choice: .button elements inside, the chosen one aria-pressed. */
+.segments {
+  display: flex;
+  gap: var(--control-gap);
+}
+
+.segment {
+  flex: var(--segment-flex);
+  min-width: var(--segment-min-width);
+  color: var(--text-color-secondary);
+  letter-spacing: 0.04em;
+}
+
+/* Select --------------------------------------------------------------------- */
+
+/* Drop-down for choices that do not fit a segmented control. Native <select>,
+   so keyboard and touch pickers work everywhere. Width follows the slider. */
+.selectControl {
+  display: flex;
+}
+
+.select {
+  box-sizing: border-box;
+  width: var(--slider-width);
+  min-width: 0;
+  height: var(--control-height);
+  padding: 0 calc(var(--control-pad-x) + 22px) 0 var(--control-pad-x);
+  border: 1.5px solid var(--border-color);
+  border-radius: var(--control-radius);
+  background-color: transparent;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23cacaca' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right var(--control-pad-x) center;
+  background-size: 10px 6px;
+  color: var(--text-color);
+  color-scheme: dark;
+  font-family: var(--font-family);
+  font-size: var(--control-font-size);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.select option {
+  background: var(--bg-color-solid);
+  color: var(--text-color);
+}
+
+@media (hover: hover) {
+  .select:hover {
+    background-color: var(--hover-bg-color);
+  }
+}
+
+/* Slider -------------------------------------------------------------------- */
+
+/* Track plus optional value readout. UISlider sets --fill to paint the track
+   up to the thumb. */
+.sliderControl {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--control-gap) * 2);
+  width: var(--slider-width);
+  min-width: 0;
+}
+
+.slider {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  height: var(--slider-height);
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.slider::-webkit-slider-runnable-track {
+  height: var(--slider-track-height);
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--primary-color) var(--fill, 0%),
+    var(--track-color) var(--fill, 0%)
+  );
+}
+
+.slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: var(--slider-thumb-size);
+  height: var(--slider-thumb-size);
+  /* Centres the thumb on the track */
+  margin-top: calc((var(--slider-track-height) - var(--slider-thumb-size)) / 2);
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary-color);
+}
+
+.slider::-moz-range-track {
+  height: var(--slider-track-height);
+  border-radius: 999px;
+  background: var(--track-color);
+}
+
+.slider::-moz-range-progress {
+  height: var(--slider-track-height);
+  border-radius: 999px;
+  background: var(--primary-color);
+}
+
+.slider::-moz-range-thumb {
+  width: var(--slider-thumb-size);
+  height: var(--slider-thumb-size);
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary-color);
+}
+
+.sliderValue {
+  min-width: var(--slider-value-width);
+  text-align: right;
+  font-size: var(--control-label-font-size);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Tabs ---------------------------------------------------------------------- */
+
+/* Sidebar tabs: a left column of icon-only buttons beside the scrolling panes.
+   The layout takes the panel's remaining height; each pane is one group. */
+.tabLayout {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+
+.tabLayout > .panelBody {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-left: var(--panel-pad-x);
+}
+
+.tabs {
+  flex: 0 0 var(--tab-width);
+  display: flex;
+  flex-direction: column;
+  gap: var(--control-gap);
+  padding: 0 0 var(--panel-pad-y) var(--panel-pad-x);
+  border-right: 1px solid var(--border-color);
+  overflow-y: auto;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--tab-width);
+  padding: 0;
+  border: 1.5px solid transparent;
+  border-radius: var(--control-radius);
+  background: transparent;
+  color: var(--text-color-secondary);
+  cursor: pointer;
+  transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.tab[aria-selected='true'] {
+  border-color: var(--primary-color);
+  background: var(--active-bg-color);
+  color: var(--primary-color);
+}
+
+.tabIcon {
+  display: flex;
+  width: var(--tab-icon-size);
+  height: var(--tab-icon-size);
+}
+
+.tabIcon svg {
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}
+
+.tabPane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--panel-gap);
+}
+
+.tabPane[hidden] {
+  display: none;
+}
+
+@media (hover: hover) {
+  .tab:hover {
+    background: var(--hover-bg-color);
+    color: var(--text-color);
+  }
+}
+
+/* Focus --------------------------------------------------------------------- */
+
+.button:focus-visible,
+.select:focus-visible,
+.tab:focus-visible,
+.panelHeader:focus-visible,
+.slider:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 3px;
+}

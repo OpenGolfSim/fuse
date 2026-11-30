@@ -41,6 +41,43 @@
      column, + panel edge offset (1bp) + gap (1bp) */
   --chart-view-stats-width: calc(var(--base-padding) * 24.5);
 
+  /* controls: sizes read by controls.module.css. Its .compact class overrides
+     them for dense panels such as debug tools. */
+  --control-height: clamp(38px, 5.4vh, 58px);
+  --control-pad-x: clamp(10px, 1.4vw, 18px);
+  --control-font-size: clamp(13px, 1.8vh, 20px);
+  --control-label-font-size: clamp(14px, 1.9vh, 21px);
+  --control-radius: 8px;
+  --control-gap: clamp(5px, 0.9vh, 9px);
+  --row-columns: minmax(0, 1fr) auto;
+  --row-gap: clamp(12px, 3vw, 32px);
+  --row-min-height: clamp(44px, 6.4vh, 68px);
+  --segment-min-width: clamp(58px, 7.5vw, 104px);
+  --segment-flex: 0 0 auto;
+  --slider-width: clamp(150px, 30vw, 420px);
+  --slider-height: 22px;
+  --slider-track-height: 6px;
+  --slider-thumb-size: 20px;
+  --slider-value-width: clamp(56px, 6vw, 92px);
+  --track-color: rgba(255, 255, 255, 0.16);
+  --scroll-track-color: rgba(255, 255, 255, 0.08);
+  --overlay-bg: rgba(6, 14, 11, 0.55);
+  --panel-border-color: rgba(255, 255, 255, 0.06);
+  --panel-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+  --fade-color: #000;
+  --panel-pad-y: clamp(20px, 4vh, 44px);
+  --panel-pad-x: clamp(20px, 4vh, 44px);
+  --panel-gap: clamp(8px, 1.6vh, 18px);
+  --panel-radius: 16px;
+  --panel-title-font-size: clamp(22px, 3.2vh, 32px);
+  --tab-width: clamp(56px, 8vh, 80px);
+  --tab-icon-size: clamp(28px, 4vh, 40px);
+
+  /* stacking order of the layers drawn over the game, back to front */
+  --layer-hole-fade: 899;
+  --layer-hole-intro: 900;
+  --layer-floating-panel: 950;
+  --layer-modal: 1000;
 }
 
 @media (min-height: 480px) {
@@ -61,6 +98,52 @@
     --unit-font-size: 0.9vh;
     --shot-data-grid: repeat(1, 1fr);
     --chart-view-stats-width: calc(var(--base-padding) * 13);
+  }
+}
+
+/* Small screens keep full-size, touch-friendly controls and scroll the panel
+   instead of shrinking it to fit: the vh-based sizes above would bottom out at
+   their minimums on a short phone. */
+@media (max-width: 600px), (max-height: 500px) {
+  :root {
+    --control-height: 48px;
+    --control-font-size: 15px;
+    --control-label-font-size: 16px;
+    --panel-pad-y: 24px;
+    --panel-pad-x: 20px;
+    --panel-gap: 16px;
+    --panel-title-font-size: 24px;
+    --tab-width: 56px;
+    --tab-icon-size: 28px;
+  }
+}
+
+/* Portrait phones: each label sits above its control, which fills the width. */
+@media (max-width: 600px) {
+  :root {
+    --row-columns: minmax(0, 1fr);
+    --row-gap: 10px;
+    --row-min-height: 0px;
+    --segment-min-width: 0px;
+    --segment-flex: 1 1 0;
+    --slider-width: 100%;
+  }
+}
+
+/* Landscape phones: label and control stay on one row, as on desktop. */
+@media (max-height: 500px) and (min-width: 601px) {
+  :root {
+    --row-min-height: 52px;
+    --slider-width: clamp(160px, 34vw, 320px);
+  }
+}
+
+/* Larger slider thumb and track for finger input. */
+@media (pointer: coarse) {
+  :root {
+    --slider-height: 28px;
+    --slider-track-height: 8px;
+    --slider-thumb-size: 28px;
   }
 }
 

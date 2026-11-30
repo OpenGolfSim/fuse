@@ -6,6 +6,9 @@ import { AppBridge } from '@/app';
 
 export * from '@/camera';
 export * from '@/controls';
+export * from '@/flyover';
+export * from '@/flyoverRoutes';
+export * from '@/settings';
 export * from '@/trees';
 export * from '@/lights';
 export * from '@/sky';

@@ -27,7 +27,11 @@ import {
   TargetShaderMaterial,
   UIClubViews,
   estimateClubDelivery,
-  UISettings,
+  UIGameSettings,
+  GameSettings,
+  createDefaultSettings,
+  type GameSettingsValues,
+  type UnitsAware,
 } from '@opengolfsim/fuse';
 import rangeMtnsModel from './models/rangeMtns.glb?url';
 import bagStandModel from './models/bagstand.glb?url';
@@ -80,7 +84,8 @@ const gameContext: {
   heightChart?: UIHeightChart,
   dispersionChart?: UIDispersionChart,
   clubViews?: UIClubViews,
-  settings?: UISettings,
+  gameSettings?: GameSettings,
+  settings?: UIGameSettings,
   // Controls
   camera?: ShotPerspectiveCamera,
   controls?: CourseKeyboardControls,
@@ -91,7 +96,6 @@ const gameContext: {
   // State
   distanceToAim: number,
   heightToAim: number,
-  elevation: number,
 
 } = {
   timer: new THREE.Timer(),
@@ -99,7 +103,6 @@ const gameContext: {
   aimPoint: new THREE.Vector3(0, 0, 200),
   distanceToAim: 0,
   heightToAim: 0,
-  elevation: 0,
   targetRadius: 20,
 };
 
@@ -474,86 +477,56 @@ function clubChange(club: OpenGolfSim.Club) {
   updateAimPoint();
 }
 
-/** Live settings panel: units, green speed, elevation, camera offset. Club is picked from the player menu. */
+/** Settings menu: game options and camera tuning. Edits are saved and applied live. Club is picked from the player menu. */
 function setupSettings() {
-  const player = gameContext.currentPlayer;
-  if (!player) return;
+  const { camera } = gameContext;
+  if (!gameContext.currentPlayer || !camera) return;
 
-  gameContext.settings = new UISettings(document.body, {
-    title: 'Settings',
-    rows: [
-      {
-        kind: 'segments',
-        id: 'units',
-        label: 'Units',
-        options: [
-          { label: 'Metric', value: 'metric' },
-          { label: 'Imperial', value: 'imperial' },
-        ],
-        value: gameContext.setupData?.units ?? 'metric',
-      },
-      {
-        kind: 'slider',
-        id: 'stimp',
-        label: 'Green speed',
-        min: 6,
-        max: 14,
-        step: 1,
-        value: gameContext.setupData?.stimpLevel ?? 8,
-        format: value => String(value),
-      },
-      {
-        kind: 'slider',
-        id: 'elevation',
-        label: 'Elevation',
-        min: 0,
-        max: 3000,
-        step: 100,
-        value: gameContext.elevation,
-        format: value => `${value} m`,
-      },
-      {
-        kind: 'slider',
-        id: 'cameraOffset',
-        label: 'Camera offset',
-        min: -100,
-        max: 100,
-        step: 5,
-        value: gameContext.setupData?.cameraOffset ?? 0,
-        format: value => `${value}%`,
-      },
-    ],
+  const setupData = gameContext.setupData;
+  const defaults = createDefaultSettings(camera.getSettings(), {
+    units: setupData?.units,
+    stimp: setupData?.stimpLevel,
+    isFlyoverEnabled: false,
   });
+  const settings = new GameSettings(defaults);
+  gameContext.gameSettings = settings;
+  gameContext.settings = new UIGameSettings(document.body, { settings, omit: ['gimme', 'volume', 'isFlyoverEnabled', 'flyoverSpeed', 'flyoverReturn', 'flyoverDirection', 'flyoverFrequency'] });
+  // Game input is off while the menu is open, so arrow keys reach its sliders
+  const setGameInput = (isEnabled: boolean) => {
+    if (gameContext.controls) gameContext.controls.enabled = isEnabled;
+  };
+  gameContext.settings.on('open', () => setGameInput(false));
+  gameContext.settings.on('close', () => setGameInput(true));
+  gameContext.mainMenu?.on('settings', () => gameContext.settings?.open());
 
-  gameContext.settings.on('change', (id, value) => {
-    if (id === 'units') {
+  const apply = <K extends keyof GameSettingsValues>(key: K, value: GameSettingsValues[K]) => {
+    if (camera.isSettingKey(key)) {
+      camera.applySettings({ [key]: value });
+      camera.setPositions(gameContext.startPoint, gameContext.aimPoint);
+      return;
+    }
+
+    if (key === 'units') {
       const units = value as OpenGolfSim.MeasurementUnits;
       if (gameContext.setupData) gameContext.setupData.units = units;
-      gameContext.shotData?.setUnits(units);
-      gameContext.heightChart?.setUnits(units);
-      gameContext.dispersionChart?.setUnits(units);
-      gameContext.visualAimPoint?.setUnits(units);
+      const displays: (UnitsAware | undefined)[] = [
+        gameContext.shotData,
+        gameContext.heightChart,
+        gameContext.dispersionChart,
+        gameContext.visualAimPoint,
+      ];
+      for (const display of displays) display?.setUnits(units);
       updateAimPoint();
-      return;
-    }
-
-    if (id === 'stimp' && gameContext.golfBall) {
+    } else if (key === 'stimp' && gameContext.golfBall) {
       gameContext.golfBall.physics.stimpLevel = Number(value);
-      return;
+    } else if (key === 'elevation' && gameContext.golfBall) {
+      gameContext.golfBall.physics.setElevation(Number(value));
     }
+  };
 
-    if (id === 'elevation' && gameContext.golfBall) {
-      gameContext.elevation = Number(value);
-      gameContext.golfBall.physics.setElevation(gameContext.elevation);
-      return;
-    }
-
-    if (id === 'cameraOffset' && gameContext.camera) {
-      gameContext.camera.cameraOffsetX = -(Number(value) / 100);
-    }
-  });
-
-  gameContext.mainMenu?.on('settings', () => gameContext.settings?.open());
+  settings.on('change', apply);
+  // Values saved by an earlier session take effect before the first shot
+  settings.applySaved();
 }
 
 function setupNextShot(playerStatus?: CoursePlayer) {

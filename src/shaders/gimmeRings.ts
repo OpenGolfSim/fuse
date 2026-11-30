@@ -40,7 +40,8 @@ const zoneFill = Fn(([dist, lo, hi]: [Node<'float'>, Node<'float'>, Node<'float'
  * material rebuild — which is what makes a live settings panel possible.
  */
 export class GimmeRings {
-  readonly sizesUniform: any = tslUniform(new THREE.Vector3(0, 0, 0));
+  /** Ring radii in metres, innermost first; 0 disables a slot. */
+  readonly sizesUniform: UniformNode<'vec3', THREE.Vector3> = tslUniform(new THREE.Vector3(0, 0, 0));
   readonly activeUniform: any = tslUniform(new THREE.Vector3(0, 0, 0));
   readonly visibleUniform: UniformNode<'float', number> = tslUniform(1.0); // 0 = hidden, 1 = shown
   lerpSpeed = 4.0;
@@ -58,7 +59,7 @@ export class GimmeRings {
   /** Current ring radii in metres, ascending; disabled slots are omitted. */
   get ringSizes(): number[] {
     const sizes = this.sizesUniform.value;
-    return [sizes.x, sizes.y, sizes.z].filter((size: number) => size > 0);
+    return [sizes.x, sizes.y, sizes.z].filter(size => size > 0);
   }
 
   /** Replaces the ring radii (1–3). Non-positive values disable a ring. */
@@ -96,9 +97,9 @@ export class GimmeRings {
     sizes.forEach((radius: any, i: number) => {
       const lo = i === 0 ? float(0) : sizes[i - 1];
       // A disabled slot has radius 0; step() masks its ring and fill.
-      const enabled = tslStep(float(0.001), radius);
-      outlines.push(ringOutline(dist, radius, ringW).mul(enabled));
-      fills.push(zoneFill(dist, lo, radius).mul(enabled));
+      const isEnabled = tslStep(float(0.001), radius);
+      outlines.push(ringOutline(dist, radius, ringW).mul(isEnabled));
+      fills.push(zoneFill(dist, lo, radius).mul(isEnabled));
     });
 
     let color: any = baseColor;

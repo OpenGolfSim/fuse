@@ -25,7 +25,16 @@ import {
   UILaunchMonitor,
   UIHoleScoreToast,
   UIHazardDialog,
-  UISettings,
+  UIGameSettings,
+  GameSettings,
+  createDefaultSettings,
+  type GameSettingsValues,
+  HoleFlyover,
+  type HoleFlyoverWaypoints,
+  FlyoverRoutes,
+  type UnitsAware,
+  UIHoleIntro,
+  UIFlyoverSettings,
  } from '@opengolfsim/fuse';
 
 const HoleOutSound = '../sounds/holeout.wav';
@@ -70,7 +79,10 @@ const gameContext: {
   loadingScreen?: UILoadingScreen,
   rangeFinder?: UIRangeFinder,
   stats?: UIStats,
-  settings?: UISettings,
+  gameSettings?: GameSettings,
+  settings?: UIGameSettings,
+  holeIntro?: UIHoleIntro,
+  flyoverPanel?: UIFlyoverSettings,
   dialogs: {
     scorecard?: UIScorecard,
     hazard?: UIHazardDialog,
@@ -79,6 +91,17 @@ const gameContext: {
   // State
   distanceToAim: number,
   heightToAim: number,
+  // Hole flyover
+  flyover?: HoleFlyover,
+  flyoverRoutes?: FlyoverRoutes,
+  /** The flyover panel is open: the HUD is hidden and the flyover is a preview. */
+  isConfiguringFlyover: boolean,
+  /** Identifies the loaded course in saved settings; the course file's path. */
+  courseKey?: string,
+  /** Hole number waiting for its flyover; cleared once it has played. */
+  pendingFlyoverHole?: string,
+  /** Holes whose flyover has played, for the 'first visit only' choice. */
+  flownHoles: Set<string>,
 } = {
   isReady: false,
   timer: new THREE.Timer(),
@@ -87,6 +110,8 @@ const gameContext: {
   qualityLevel: QualityMode.Medium,
   distanceToAim: 0,
   heightToAim: 0,
+  isConfiguringFlyover: false,
+  flownHoles: new Set(),
   dialogs: {}
 };
 
@@ -95,9 +120,16 @@ const defaultFogColor = 'rgb(255, 247, 224)';
 const defaultCloudColor = 'rgb(255, 255, 255)';
 // const lightColor = new THREE.Color('rgb(255, 247, 224)');
 
+// The flyover calibration panel and its menu button are a developer tool: open
+// the course with ?flyoverDebug=1
+const isFlyoverDebug = new URLSearchParams(window.location.search).has('flyoverDebug');
+
 
 function launchShot(shot: OpenGolfSim.Shot) {
   if (!gameContext.golfBall) return;
+
+  // A real shot always wins over the hole preview
+  gameContext.flyover?.skip();
 
   if (shot.ballSpeed && !gameContext.golfBall.isShotActive) {
     gameContext.shotData?.updateShotData(shot);
@@ -109,87 +141,193 @@ function launchShot(shot: OpenGolfSim.Shot) {
   }
 }
 
-/** Live settings panel: units, green speed, gimme radius, camera offset. */
+/** Settings menu: game options, volume and camera tuning. Edits are saved and applied live. */
 function setupSettings() {
-  const game = gameContext.game;
-  if (!game) return;
+  const { game, camera } = gameContext;
+  if (!game || !camera) return;
 
   const setupData = gameContext.setupData;
-  gameContext.settings = new UISettings(document.body, {
-    title: 'Settings',
-    rows: [
-      {
-        kind: 'segments',
-        id: 'units',
-        label: 'Units',
-        options: [
-          { label: 'Metric', value: 'metric' },
-          { label: 'Imperial', value: 'imperial' },
-        ],
-        value: setupData?.units ?? 'metric',
-      },
-      {
-        kind: 'slider',
-        id: 'stimp',
-        label: 'Green speed',
-        min: 6,
-        max: 14,
-        step: 1,
-        value: setupData?.stimpLevel ?? 8,
-        format: value => String(value),
-      },
-      {
-        kind: 'slider',
-        id: 'gimme',
-        label: 'Gimme radius',
-        min: 1,
-        max: 6,
-        step: 0.5,
-        value: game.gimmeDistances[0] ?? 2,
-        format: value => `${value} m`,
-      },
-      {
-        kind: 'slider',
-        id: 'cameraOffset',
-        label: 'Camera offset',
-        min: -100,
-        max: 100,
-        step: 5,
-        value: setupData?.cameraOffset ?? 0,
-        format: value => `${value}%`,
-      },
-    ],
+  const defaults = createDefaultSettings(camera.getSettings(), {
+    units: setupData?.units,
+    stimp: setupData?.stimpLevel,
+    gimme: game.gimmeDistances[0],
   });
+  const settings = new GameSettings(defaults);
+  gameContext.gameSettings = settings;
+  gameContext.settings = new UIGameSettings(document.body, {
+    settings,
+    omit: ['elevation'],
+    flyoverRoutes: gameContext.flyoverRoutes,
+    courseKey: gameContext.courseKey,
+    hasFlyoverSetup: isFlyoverDebug,
+  });
+  gameContext.settings.on('configureFlyover', openFlyoverPanel);
+  gameContext.settings.on('open', syncGameInput);
+  gameContext.settings.on('close', syncGameInput);
+  gameContext.mainMenu?.on('settings', () => gameContext.settings?.open());
 
-  gameContext.settings.on('change', (id, value) => {
-    if (id === 'units') {
+  const apply = <K extends keyof GameSettingsValues>(key: K, value: GameSettingsValues[K]) => {
+    if (camera.isSettingKey(key)) {
+      camera.applySettings({ [key]: value });
+      camera.setPositions(gameContext.startPoint, gameContext.aimPoint);
+      return;
+    }
+
+    if (key === 'units') {
       const units = value as OpenGolfSim.MeasurementUnits;
       if (gameContext.setupData) gameContext.setupData.units = units;
-      gameContext.shotData?.setUnits(units);
-      gameContext.rangeFinder?.setUnits(units);
-      gameContext.courseMap?.setUnits(units);
-      gameContext.visualAimPoint?.setUnits(units);
-      return;
-    }
-
-    if (id === 'stimp' && gameContext.golfBall) {
+      const displays: (UnitsAware | undefined)[] = [
+        gameContext.shotData,
+        gameContext.rangeFinder,
+        gameContext.courseMap,
+        gameContext.visualAimPoint,
+        gameContext.holeIntro,
+      ];
+      for (const display of displays) display?.setUnits(units);
+    } else if (key === 'isFlyoverEnabled') {
+      if (value !== true) gameContext.flyover?.skip();
+    } else if (key === 'stimp' && gameContext.golfBall) {
       gameContext.golfBall.physics.stimpLevel = Number(value);
-      return;
-    }
-
-    if (id === 'gimme') {
+    } else if (key === 'gimme') {
       // Same array the rules read, so gimme/auto-putt follow immediately.
       game.gimmeDistances[0] = Number(value);
       gameContext.course?.setGimmeDistances([...game.gimmeDistances]);
-      return;
+    } else if (key === 'volume' && gameContext.audioPlayer) {
+      gameContext.audioPlayer.masterVolume = Number(value) / 100;
     }
+  };
 
-    if (id === 'cameraOffset' && gameContext.camera) {
-      gameContext.camera.cameraOffsetX = -(Number(value) / 100);
-    }
+  settings.on('change', apply);
+  // Values saved by an earlier session take effect before the first shot
+  settings.applySaved();
+}
+
+/** Hole preview: camera flies tee to green when a hole starts, once per hole. */
+function setupFlyover() {
+  const { game, camera, course } = gameContext;
+  if (!game || !camera || !course) return;
+
+  const flyover = new HoleFlyover(camera, { groundMeshes: course.getGroundMeshes() });
+  gameContext.flyover = flyover;
+  gameContext.flyoverRoutes = new FlyoverRoutes();
+  // Saved choices are per course; the file path tells one course from another
+  gameContext.courseKey = gameContext.gameData?.courseUrl?.split(/[?#]/)[0];
+  gameContext.holeIntro = new UIHoleIntro(document.body, { units: gameContext.setupData?.units });
+  gameContext.holeIntro.on('skip', () => flyover.skip());
+
+  flyover.on('start', () => {
+    if (gameContext.controls) gameContext.controls.enabled = false;
+    // Calibrating, the title card would sit over the preview
+    if (gameContext.isConfiguringFlyover) return;
+    gameContext.holeIntro?.update({
+      number: game.activeHole.number,
+      par: game.activeHole.par,
+      length: flyover.holeLength,
+    });
+    gameContext.holeIntro?.show();
+  });
+  flyover.on('done', () => {
+    gameContext.holeIntro?.hide();
+    syncGameInput();
   });
 
-  gameContext.mainMenu?.on('settings', () => gameContext.settings?.open());
+  // The game sets up hole 1 in its constructor, before anything can listen
+  gameContext.pendingFlyoverHole = game.activeHole.number;
+  game.on('holeStarted', (hole) => {
+    gameContext.pendingFlyoverHole = hole.number;
+  });
+}
+
+/**
+ * Game input is off while the settings menu or the flyover panel is open and
+ * while the flyover flies, so a swipe or test key cannot play a shot and arrow
+ * keys reach the sliders. Shots from a launch monitor still play.
+ */
+function syncGameInput() {
+  if (!gameContext.controls) return;
+  gameContext.controls.enabled = !gameContext.settings?.isOpen
+    && !gameContext.flyover?.isActive
+    && !gameContext.isConfiguringFlyover;
+}
+
+/** Calibration panel for the flyover routes. Opened from the settings menu, so it needs the settings. */
+function setupFlyoverPanel() {
+  const { flyover, flyoverRoutes, gameSettings } = gameContext;
+  if (!isFlyoverDebug || !flyover || !flyoverRoutes || !gameSettings) return;
+
+  const panel = new UIFlyoverSettings(document.body, {
+    flyover,
+    routes: flyoverRoutes,
+    settings: gameSettings,
+    courseKey: gameContext.courseKey,
+    getWaypoints: previewWaypoints,
+  });
+  gameContext.flyoverPanel = panel;
+  panel.on('close', () => {
+    gameContext.isConfiguringFlyover = false;
+    // Still off while the camera returns to the tee; `done` turns it back on
+    syncGameInput();
+    setHudHidden(false);
+  });
+}
+
+/** Opens the flyover panel with the HUD out of the way. The settings menu has already closed. */
+function openFlyoverPanel() {
+  if (!gameContext.flyoverPanel) return;
+  gameContext.isConfiguringFlyover = true;
+  syncGameInput();
+  setHudHidden(true);
+  gameContext.holeIntro?.hide();
+  gameContext.flyoverPanel.open();
+}
+
+// Everything on screen except the canvas and the panels the player opens on purpose
+const HUD_SELECTORS = ['#top-left', '#top-center', '#shot-data', '#bottom-right', '#toast'];
+
+function setHudHidden(isHidden: boolean) {
+  for (const selector of HUD_SELECTORS) {
+    const element = document.querySelector<HTMLElement>(selector);
+    if (element) element.style.visibility = isHidden ? 'hidden' : '';
+  }
+  // The map adds itself to the page rather than to one of the containers above
+  const map = gameContext.courseMap?.container;
+  if (map) map.style.visibility = isHidden ? 'hidden' : '';
+}
+
+/** The current hole's flyover points from a given start. Mini golf holes get no flyover. */
+function flyoverWaypoints(tee: THREE.Vector3): HoleFlyoverWaypoints | undefined {
+  const { game, course } = gameContext;
+  if (!game || game.gameMode === 'minigolf') return undefined;
+  const pin = game.pinPoint();
+  return { tee, pin, aim: game.activeHole.waypoints.get('aim'), sights: course?.getHazardPoints(tee, pin) };
+}
+
+/** What the flyover panel previews: the hole from its tee, wherever the ball is. */
+function previewWaypoints() {
+  return flyoverWaypoints(gameContext.game?.activeHole.waypoints.get('tee') ?? gameContext.startPoint);
+}
+
+/** Plays the pending hole's flyover. Later players on the same hole go straight to the tee. */
+function startPendingFlyover() {
+  const { game, flyover } = gameContext;
+  if (!game || !flyover) return;
+  if (gameContext.pendingFlyoverHole !== game.activeHole.number) return;
+  gameContext.pendingFlyoverHole = undefined;
+
+  const waypoints = flyoverWaypoints(gameContext.startPoint);
+  if (!waypoints || gameContext.gameSettings?.values.isFlyoverEnabled === false) return;
+
+  const frequency = gameContext.gameSettings?.values.flyoverFrequency ?? 'every';
+  if (frequency === 'first' && gameContext.flownHoles.has(game.activeHole.number)) return;
+  if (frequency === 'long' && game.activeHole.par < 4) return;
+  gameContext.flownHoles.add(game.activeHole.number);
+
+  // Each hole picks its route afresh, so a random choice varies hole to hole
+  const { flyoverRoutes, gameSettings } = gameContext;
+  if (flyoverRoutes && gameSettings) {
+    flyoverRoutes.applyTo(flyover, flyoverRoutes.resolve(gameContext.courseKey), gameSettings.values);
+  }
+  flyover.start(waypoints);
 }
 
 function setupNextShot() {
@@ -218,6 +356,7 @@ function setupNextShot() {
   gameContext.playerMenu?.update(gameContext.game.activePlayer);
   app.sendPlayerUpdate(gameContext.game.activePlayer, gameContext.startPoint.toArray());
 
+  startPendingFlyover();
 }
 
 async function setupRenderer() {
@@ -567,7 +706,9 @@ async function setupCourse() {
     }
   });
 
+  setupFlyover();
   setupSettings();
+  setupFlyoverPanel();
 
   console.log('Setting up first shot...');
 
@@ -673,7 +814,10 @@ function animate(animDelta: number) {
     gameContext.shotData?.updateShotResult(gameContext.golfBall.stats);
     
     if (gameContext.scene) {
-      if (gameContext.golfBall.isShotActive && gameContext.golfBall.object) {
+      if (gameContext.flyover?.isActive) {
+        gameContext.flyover.update(delta);
+        gameContext.holeIntro?.setFade(gameContext.flyover.fadeLevel);
+      } else if (gameContext.golfBall.isShotActive && gameContext.golfBall.object) {
         gameContext.camera?.track(delta, gameContext.startPoint, gameContext.golfBall.object.position);
       } else {
         const aimChanged = gameContext.camera?.update(delta, gameContext.startPoint, gameContext.aimPoint);
@@ -684,7 +828,8 @@ function animate(animDelta: number) {
 
       if (gameContext.camera) {
         if (gameContext.renderer) {
-          gameContext.renderer.adaptiveHold = !!gameContext.golfBall?.isShotActive;
+          // Hold resolution steady while the camera moves, shots and flyover alike
+          gameContext.renderer.adaptiveHold = !!gameContext.golfBall?.isShotActive || !!gameContext.flyover?.isActive;
         }
         gameContext.renderer?.render(gameContext.scene, gameContext.camera, gameContext.fog);
       }
@@ -695,9 +840,12 @@ function animate(animDelta: number) {
     gameContext.aimPoint,
     gameContext.distanceToAim,
     gameContext.heightToAim,
-    !!gameContext.golfBall?.isShotActive,
+    // The aim marker hides during a shot; the flyover and its calibration want it hidden too
+    !!gameContext.golfBall?.isShotActive || !!gameContext.flyover?.isActive || gameContext.isConfiguringFlyover,
     !!gameContext.golfBall?.isOnGreen(true),
   );
+
+  gameContext.flyoverPanel?.update();
 
   gameContext.stats?.end();
   gameContext.timer.update(animDelta);

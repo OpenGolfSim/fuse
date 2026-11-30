@@ -41,6 +41,8 @@ type ScoreResult = {
 }
 
 interface CourseGameEvents {
+  /** A hole was set up for all players. Fires before the hole's first `nextShot`. */
+  holeStarted: (hole: Hole) => void;
   nextShot: (player: CoursePlayer) => void;
   playerHoleEnded: (score: ScoreResult) => void;
   roundEnded: () => void;
@@ -130,6 +132,7 @@ export class CourseGame extends EventEmitter<CourseGameEvents> {
       player.disabled = false;
       player.resetPositions(holeStart, holePin, holeAim);
     });
+    this.emit('holeStarted', hole);
   }
   
   pinPoint(): THREE.Vector3 {

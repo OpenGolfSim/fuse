@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import EventEmitter from 'eventemitter3';
 import styles from '@/css/ui.module.css';
 import { Hole } from '@/courses/types';
-import { UnitConversions } from '@/utils/units';
+import { UnitConversions, type UnitsAware } from '@/utils/units';
 import { colors } from '@/utils/colors';
 import { UIDropDownMenu } from '@/ui/UIDropDownMenu';
 import { CourseHole, CourseHoleMap, CourseMapSource } from '@/courses/loader';
@@ -23,7 +23,7 @@ interface UICourseMapsEvents {
   holeChange: (hole: Hole) => void;
 }
 
-export class UICourseMap extends EventEmitter<UICourseMapsEvents> {
+export class UICourseMap extends EventEmitter<UICourseMapsEvents> implements UnitsAware {
   mapWidthPercent: number;
   // camera: THREE.OrthographicCamera;
   // renderer: THREE.WebGLRenderer;

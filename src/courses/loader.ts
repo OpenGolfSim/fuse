@@ -8,7 +8,7 @@ import { getTextureImageData } from '@/utils/image';
 import { TreeGroup, TreePlanter } from '@/trees';
 import { FlagStick } from '@/objects/flagStick';
 import { type ShotPerspectiveCamera } from '@/camera';
-import { CourseSurfaceProperties, CourseSurfaces, isCourseSurfaceType } from '@/courses/surfaces';
+import { CourseSurfaceProperties, CourseSurfaces, CourseSurfaceType, isCourseSurfaceType } from '@/courses/surfaces';
 import perlinNoise from '@/images/perlinnoise.webp?url';
 import grainNoise from '@/images/grainnoise.png?url';
 import { isMeshObject } from '@/utils/mesh';
@@ -210,6 +210,15 @@ export type CourseHole = {
 } & Hole;
 
 export type CourseHoleMap = Map<number, CourseHole>;
+
+// Hazards for the flyover tour are looked for between these shares of the tee-to-pin line
+const HAZARD_SPAN_START = 0.1;
+const HAZARD_SPAN_END = 0.95;
+// A patch with fewer vertices than this in a grid cell is a stray edge, not a hazard
+const MIN_HAZARD_VERTICES = 3;
+const HAZARD_SURFACES: readonly unknown[] = [
+  CourseSurfaceType.Sand, CourseSurfaceType.Water, CourseSurfaceType.PlaneLake, CourseSurfaceType.PlaneRiver,
+];
 
 export class CourseLoader extends EventEmitter<CourseLoaderEvents> {
   meshLoader: MeshLoader;
@@ -637,6 +646,44 @@ export class CourseLoader extends EventEmitter<CourseLoaderEvents> {
 
   getGroundMeshes() {
     return [...this.surfaces.values()].map(surface => surface.mesh).filter(Boolean);
+  }
+
+  /**
+   * Centres of the sand and water patches beside a hole, nearest the tee first.
+   * Vertices within `corridor` metres of the tee-to-pin line are grouped on a
+   * `cell`-metre grid, so a large merged mesh still yields separate patches.
+   */
+  getHazardPoints(tee: THREE.Vector3, pin: THREE.Vector3, corridor = 45, cell = 30) {
+    const span = new THREE.Vector3().subVectors(pin, tee).setY(0);
+    const length = span.length();
+    if (length < 1) return [];
+    const direction = span.clone().divideScalar(length);
+    const clusters = new Map<string, { sum: THREE.Vector3, count: number }>();
+    const vertex = new THREE.Vector3();
+
+    for (const surface of this.surfaces.values()) {
+      const position = surface.mesh?.geometry?.getAttribute('position');
+      if (!position || !HAZARD_SURFACES.includes(surface.type)) continue;
+      surface.mesh.updateWorldMatrix(true, false);
+      for (let i = 0; i < position.count; i++) {
+        vertex.fromBufferAttribute(position, i).applyMatrix4(surface.mesh.matrixWorld);
+        const dx = vertex.x - tee.x;
+        const dz = vertex.z - tee.z;
+        const along = dx * direction.x + dz * direction.z;
+        if (along < length * HAZARD_SPAN_START || along > length * HAZARD_SPAN_END) continue;
+        if (Math.abs(dx * direction.z - dz * direction.x) > corridor) continue;
+        const key = `${Math.floor(vertex.x / cell)}:${Math.floor(vertex.z / cell)}`;
+        const cluster = clusters.get(key) ?? { sum: new THREE.Vector3(), count: 0 };
+        cluster.sum.add(vertex);
+        cluster.count++;
+        clusters.set(key, cluster);
+      }
+    }
+
+    return [...clusters.values()]
+      .filter(cluster => cluster.count >= MIN_HAZARD_VERTICES)
+      .map(cluster => cluster.sum.divideScalar(cluster.count))
+      .sort((a, b) => a.distanceTo(tee) - b.distanceTo(tee));
   }
 
   async _parseMap() {

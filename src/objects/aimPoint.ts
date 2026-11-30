@@ -1,5 +1,5 @@
 import { colors } from '@/utils/colors';
-import { UnitConversions } from '@/utils/units';
+import { UnitConversions, type UnitsAware } from '@/utils/units';
 import * as THREE from 'three';
 import styles from '@/css/ui.module.css';
 
@@ -9,7 +9,7 @@ type AimPointOptions = {
   units?: OpenGolfSim.MeasurementUnits;
 }
 
-export class AimPoint {
+export class AimPoint implements UnitsAware {
   scaleFactor: number;
   units: OpenGolfSim.MeasurementUnits;
   opacity: number;
