@@ -486,7 +486,6 @@ function setupSettings() {
   const defaults = createDefaultSettings(camera.getSettings(), {
     units: setupData?.units,
     stimp: setupData?.stimpLevel,
-    isFlyoverEnabled: false,
   });
   const settings = new GameSettings(defaults);
   gameContext.gameSettings = settings;

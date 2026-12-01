@@ -96,11 +96,9 @@ const gameContext: {
   flyoverRoutes?: FlyoverRoutes,
   /** The flyover panel is open: the HUD is hidden and the flyover is a preview. */
   isConfiguringFlyover: boolean,
-  /** Identifies the loaded course in saved settings; the course file's path. */
-  courseKey?: string,
   /** Hole number waiting for its flyover; cleared once it has played. */
   pendingFlyoverHole?: string,
-  /** Holes whose flyover has played, for the 'first visit only' choice. */
+  /** Holes whose flyover has auto-played, for the 'first visit only' choice. */
   flownHoles: Set<string>,
 } = {
   isReady: false,
@@ -158,7 +156,6 @@ function setupSettings() {
     settings,
     omit: ['elevation'],
     flyoverRoutes: gameContext.flyoverRoutes,
-    courseKey: gameContext.courseKey,
     hasFlyoverSetup: isFlyoverDebug,
   });
   gameContext.settings.on('configureFlyover', openFlyoverPanel);
@@ -184,8 +181,6 @@ function setupSettings() {
         gameContext.holeIntro,
       ];
       for (const display of displays) display?.setUnits(units);
-    } else if (key === 'isFlyoverEnabled') {
-      if (value !== true) gameContext.flyover?.skip();
     } else if (key === 'stimp' && gameContext.golfBall) {
       gameContext.golfBall.physics.stimpLevel = Number(value);
     } else if (key === 'gimme') {
@@ -202,7 +197,10 @@ function setupSettings() {
   settings.applySaved();
 }
 
-/** Hole preview: camera flies tee to green when a hole starts, once per hole. */
+/**
+ * Hole preview: the camera flies tee to green. With auto-play on it plays when a
+ * hole starts, once per hole; `previewFlyover` plays it on request.
+ */
 function setupFlyover() {
   const { game, camera, course } = gameContext;
   if (!game || !camera || !course) return;
@@ -210,8 +208,6 @@ function setupFlyover() {
   const flyover = new HoleFlyover(camera, { groundMeshes: course.getGroundMeshes() });
   gameContext.flyover = flyover;
   gameContext.flyoverRoutes = new FlyoverRoutes();
-  // Saved choices are per course; the file path tells one course from another
-  gameContext.courseKey = gameContext.gameData?.courseUrl?.split(/[?#]/)[0];
   gameContext.holeIntro = new UIHoleIntro(document.body, { units: gameContext.setupData?.units });
   gameContext.holeIntro.on('skip', () => flyover.skip());
 
@@ -259,7 +255,6 @@ function setupFlyoverPanel() {
     flyover,
     routes: flyoverRoutes,
     settings: gameSettings,
-    courseKey: gameContext.courseKey,
     getWaypoints: previewWaypoints,
   });
   gameContext.flyoverPanel = panel;
@@ -302,32 +297,52 @@ function flyoverWaypoints(tee: THREE.Vector3): HoleFlyoverWaypoints | undefined 
   return { tee, pin, aim: game.activeHole.waypoints.get('aim'), sights: course?.getHazardPoints(tee, pin) };
 }
 
-/** What the flyover panel previews: the hole from its tee, wherever the ball is. */
+/** What an on-request flyover and the panel show: the hole from its tee, wherever the ball is. */
 function previewWaypoints() {
   return flyoverWaypoints(gameContext.game?.activeHole.waypoints.get('tee') ?? gameContext.startPoint);
 }
 
-/** Plays the pending hole's flyover. Later players on the same hole go straight to the tee. */
+/** Flies a hole on the chosen route with the player's playback choices. */
+function playFlyover(waypoints: HoleFlyoverWaypoints) {
+  const { flyover, flyoverRoutes, gameSettings } = gameContext;
+  if (!flyover) return;
+  // Each flyover resolves its route afresh, so a random choice varies
+  if (flyoverRoutes && gameSettings) {
+    flyoverRoutes.applyTo(flyover, flyoverRoutes.resolve(), gameSettings.values);
+  }
+  flyover.start(waypoints);
+}
+
+/** Auto-play: flies the pending hole. Later players on the same hole go straight to the tee. */
 function startPendingFlyover() {
-  const { game, flyover } = gameContext;
-  if (!game || !flyover) return;
+  const { game } = gameContext;
+  if (!game) return;
   if (gameContext.pendingFlyoverHole !== game.activeHole.number) return;
   gameContext.pendingFlyoverHole = undefined;
 
+  if (!gameContext.gameSettings?.values.isFlyoverEnabled) return;
   const waypoints = flyoverWaypoints(gameContext.startPoint);
-  if (!waypoints || gameContext.gameSettings?.values.isFlyoverEnabled === false) return;
+  if (!waypoints) return;
 
-  const frequency = gameContext.gameSettings?.values.flyoverFrequency ?? 'every';
+  const frequency = gameContext.gameSettings.values.flyoverFrequency;
   if (frequency === 'first' && gameContext.flownHoles.has(game.activeHole.number)) return;
   if (frequency === 'long' && game.activeHole.par < 4) return;
   gameContext.flownHoles.add(game.activeHole.number);
 
-  // Each hole picks its route afresh, so a random choice varies hole to hole
-  const { flyoverRoutes, gameSettings } = gameContext;
-  if (flyoverRoutes && gameSettings) {
-    flyoverRoutes.applyTo(flyover, flyoverRoutes.resolve(gameContext.courseKey), gameSettings.values);
-  }
-  flyover.start(waypoints);
+  playFlyover(waypoints);
+}
+
+/**
+ * The P key or the host's command: flies the current hole now, with auto-play on
+ * or off. Not during a shot or over a dialog. The controls are already disabled
+ * while the settings menu or the flyover panel is open, and during a flyover.
+ */
+function previewFlyover() {
+  const { golfBall, flyover, dialogs } = gameContext;
+  if (!gameContext.isReady || flyover?.isActive || golfBall?.isShotActive) return;
+  if (dialogs.scorecard?.isOpen || dialogs.hazard?.isOpen) return;
+  const waypoints = previewWaypoints();
+  if (waypoints) playFlyover(waypoints);
 }
 
 function setupNextShot() {
@@ -473,6 +488,7 @@ async function setupControls() {
   gameContext.controls.on('rehit', () => gameContext.game?.rehit());
   gameContext.controls.on('scorecard', () => gameContext.dialogs.scorecard?.toggle());
   gameContext.controls.on('map', () => gameContext.courseMap?.toggleMap());
+  gameContext.controls.on('flyoverPreview', previewFlyover);
 }
 
 /**

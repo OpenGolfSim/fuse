@@ -18,7 +18,7 @@ export type UISettingsRow =
     kind: 'heading';
     /** Unique key; also forms the tab's DOM id. */
     id: string;
-    /** Group name: the tab's tooltip and accessible name. */
+    /** Group name: the pane's title, and the tab's tooltip and accessible name. */
     label: string;
     /** Inline SVG markup for the tab, e.g. a Phosphor icon imported with `?raw`. */
     icon?: string;
@@ -74,12 +74,21 @@ export type UISettingsRow =
     text: string;
     /** Text beside the button. Without it the button fills the row. */
     label?: string;
+  }
+  | {
+    /** Line of secondary text, e.g. a hint about the rows around it. Carries no value. */
+    kind: 'caption';
+    /** Unique key. */
+    id: string;
+    /** The text shown. */
+    text: string;
   };
 
-/** Rows that hold a value, as opposed to headings and buttons. */
-type UISettingsValueRow = Exclude<UISettingsRow, { kind: 'heading' | 'button' }>;
+/** Rows that hold a value, as opposed to headings, buttons and captions. */
+type UISettingsValueRow = Exclude<UISettingsRow, { kind: 'heading' | 'button' | 'caption' }>;
 
-const hasValue = (row: UISettingsRow): row is UISettingsValueRow => row.kind !== 'heading' && row.kind !== 'button';
+const hasValue = (row: UISettingsRow): row is UISettingsValueRow =>
+  row.kind !== 'heading' && row.kind !== 'button' && row.kind !== 'caption';
 
 /** What a settings panel shows. */
 export type UISettingsOptions = {
@@ -118,14 +127,14 @@ export interface UISettingsEvents {
 
 /**
  * Modal settings panel: labelled rows of segmented controls, drop-downs,
- * sliders and buttons.
+ * sliders and buttons, with optional lines of text.
  *
  * Edits emit `change` immediately (apply them live), `confirm` keeps them and
  * `cancel` reverts every row to the value it had when the panel was opened.
  *
  *   const settings = new UISettings(document.body, {
  *     title: 'Settings',
- *     rows: [{ kind: 'slider', id: 'stimp', label: 'Green speed', min: 6, max: 14, value: 9 }],
+ *     rows: [{ kind: 'slider', id: 'stimp', label: 'Stimp Level', min: 6, max: 14, value: 9 }],
  *   });
  *   settings.on('change', (id, value) => { … });
  *   settings.open();
@@ -268,6 +277,8 @@ export class UISettings<Events extends UISettingsEvents = UISettingsEvents> exte
 
   #buildRow(row: Exclude<UISettingsRow, { kind: 'heading' }>): HTMLElement {
     const labelId = `ui-settings-label-${row.id}`;
+
+    if (row.kind === 'caption') return createText(controls.caption, row.text);
 
     if (row.kind === 'button') {
       const button = createButton(

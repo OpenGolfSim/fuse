@@ -17,7 +17,7 @@ export type GameSettingsValues = CameraSettingsValues & FlyoverPlayback & {
   gimme: number;
   /** Altitude in metres; thinner air carries the ball further. */
   elevation: number;
-  /** Plays the hole preview when a hole starts. */
+  /** Auto-play: flies the hole preview when a hole starts. When off, a player can still play it on request. */
   isFlyoverEnabled: boolean;
   /** Master sound volume in percent. */
   volume: number;
@@ -47,7 +47,7 @@ export function createDefaultSettings(
     stimp: 8,
     gimme: 2,
     elevation: 0,
-    isFlyoverEnabled: true,
+    isFlyoverEnabled: false,
     ...DefaultFlyoverPlayback,
     volume: 100,
     ...given,

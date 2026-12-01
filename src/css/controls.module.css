@@ -508,6 +508,16 @@ button.panelHeader {
   display: none;
 }
 
+/* Names the open pane, since the tabs themselves show only icons. */
+.tabTitle {
+  margin: 0 0 var(--panel-gap);
+  padding-bottom: var(--control-gap);
+  border-bottom: 1px solid var(--border-color);
+  font-size: var(--panel-title-font-size);
+  font-weight: 700;
+  color: var(--primary-color);
+}
+
 @media (hover: hover) {
   .tab:hover {
     background: var(--hover-bg-color);

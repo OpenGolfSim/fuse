@@ -1,4 +1,5 @@
 import controls from '@/css/controls.module.css';
+import { createText } from './controlElements';
 import { UIElementBase } from './UIElementBase';
 
 export type UITabsOptions = {
@@ -13,8 +14,9 @@ interface UITabsEvents {
 
 /**
  * Sidebar tabs from the shared controls: a left column of icon-only buttons
- * beside a scrolling body that shows one pane at a time. Add the layout to a
- * `.panel` between its header and footer, then fill the panes from `add`.
+ * beside a scrolling body that shows one pane at a time, headed by the tab's
+ * name. Add the layout to a `.panel` between its header and footer, then fill
+ * the panes from `add`.
  */
 export class UITabs extends UIElementBase<UITabsEvents> {
   /** Scrolling area that holds the panes. */
@@ -53,7 +55,7 @@ export class UITabs extends UIElementBase<UITabsEvents> {
 
   /**
    * Adds a tab and returns the pane it shows.
-   * @param label Tooltip and accessible name; the tab itself shows only the icon.
+   * @param label Pane title, and the tab's tooltip and accessible name; the tab itself shows only the icon.
    * @param icon Inline SVG markup, e.g. a Phosphor icon imported with `?raw`.
    * @param id Unique key that forms the tab's DOM id. Defaults to the position.
    */
@@ -88,6 +90,7 @@ export class UITabs extends UIElementBase<UITabsEvents> {
     pane.className = controls.tabPane;
     pane.setAttribute('role', 'tabpanel');
     pane.setAttribute('aria-labelledby', tab.id);
+    pane.append(createText(controls.tabTitle, label, 'h3'));
     this.body.append(pane);
 
     this.#tabs.push({ tab, pane });

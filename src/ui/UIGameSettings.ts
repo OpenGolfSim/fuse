@@ -8,7 +8,7 @@ import cameraIcon from '@phosphor-icons/core/assets/regular/camera.svg?raw';
 import videoCameraIcon from '@phosphor-icons/core/assets/regular/video-camera.svg?raw';
 import flyoverIcon from '@phosphor-icons/core/assets/regular/airplane-tilt.svg?raw';
 import { OnOffOptions, toDomId } from './controlElements';
-import { courseRouteOptions, FlyoverReturnOptions, playableRouteOptions } from './flyoverOptions';
+import { playableRouteOptions } from './flyoverOptions';
 import { UISettings, type UISettingsEvents, type UISettingsRow } from './UISettings';
 import { stepFormat } from './UISlider';
 
@@ -19,8 +19,6 @@ type UIGameSettingsOptions = {
   omit?: (keyof GameSettingsValues)[];
   /** Flyover routes. Adds the route choice to the Flyover camera tab; without it the route rows are left out. */
   flyoverRoutes?: FlyoverRoutes;
-  /** Key of the loaded course. Adds a row that picks the route for this course alone. */
-  courseKey?: string;
   /** Adds a button to the Flyover camera tab that emits `configureFlyover`. Defaults to false. */
   hasFlyoverSetup?: boolean;
 };
@@ -30,18 +28,18 @@ type NumericKey = NumericKeys<GameSettingsValues>;
 type SliderSpec = { key: NumericKey, label: string, min: number, max: number, step: number, unit: string };
 
 const ROUTE_ROW = 'flyoverRoute';
-const COURSE_ROUTE_ROW = 'courseFlyoverRoute';
 const CONFIGURE_ROW = 'configureFlyover';
+const SHORTCUT_ROW = 'flyoverShortcut';
 
 const slider = (key: NumericKey, label: string, min: number, max: number, step: number, unit = ''): SliderSpec =>
   ({ key, label, min, max, step, unit });
 
 const CAMERA_GROUPS: { title: string, icon: string, sliders: SliderSpec[] }[] = [
   {
-    title: 'Aiming camera',
+    title: 'Aim Camera',
     icon: cameraIcon,
     sliders: [
-      slider('cameraOffset', 'Sideways shift', -100, 100, 5, '%'),
+      slider('cameraOffset', 'Camera Offset', -100, 100, 5, '%'),
       slider('cameraHeight', 'Height', 1, 15, 0.5, 'm'),
       slider('cameraDistance', 'Distance', 6, 40, 1, 'm'),
       slider('cameraFov', 'Field of view', 10, 40, 1, '°'),
@@ -49,7 +47,7 @@ const CAMERA_GROUPS: { title: string, icon: string, sliders: SliderSpec[] }[] = 
     ],
   },
   {
-    title: 'Follow camera',
+    title: 'Follow Camera',
     icon: videoCameraIcon,
     sliders: [
       slider('followHeight', 'Height', 2, 20, 0.5, 'm'),
@@ -70,9 +68,10 @@ interface UIGameSettingsEvents extends UISettingsEvents {
  * The standard settings menu: game options, audio and camera tuning, bound to
  * a `GameSettings`. Listen to `settings.on('change')` to apply the values.
  *
- * The Flyover camera tab holds the choices that need no preview: on or off,
- * route, speed and how it ends. Calibrating the flight itself needs seeing it,
- * so the tab can hand over to the host's own panel through `configureFlyover`.
+ * The Flyover Camera tab holds the player's flyover choices, which apply to
+ * every hole: auto-play, route, speed, direction and how it ends. Calibrating
+ * the flight itself needs seeing it, so the tab can hand over to the host's own
+ * panel through `configureFlyover`.
  *
  *   const menu = new UIGameSettings(document.body, { settings });
  *   mainMenu.on('settings', () => menu.open());
@@ -80,15 +79,13 @@ interface UIGameSettingsEvents extends UISettingsEvents {
 export class UIGameSettings extends UISettings<UIGameSettingsEvents> {
   /** The settings the controls read and write. */
   settings: GameSettings;
-  /** Routes behind the route rows. */
+  /** Routes behind the route row. */
   flyoverRoutes?: FlyoverRoutes;
-  /** Key of the loaded course, for the per-course route row. */
-  courseKey?: string;
 
   #editsOnOpen: Partial<GameSettingsValues> = {};
 
   constructor(parent: string | Element, options: UIGameSettingsOptions) {
-    const { settings, flyoverRoutes, courseKey } = options;
+    const { settings, flyoverRoutes } = options;
     const omit = options.omit ?? [];
     const values = settings.values;
     const toRow = ({ key, label, min, max, step, unit }: SliderSpec): UISettingsRow => ({
@@ -103,7 +100,7 @@ export class UIGameSettings extends UISettings<UIGameSettingsEvents> {
     });
 
     const flyoverRows: UISettingsRow[] = [
-      { kind: 'segments', id: 'isFlyoverEnabled', label: 'Hole flyover', options: OnOffOptions, value: values.isFlyoverEnabled ? 'on' : 'off' },
+      { kind: 'segments', id: 'isFlyoverEnabled', label: 'Auto-play flyover', options: OnOffOptions, value: values.isFlyoverEnabled ? 'on' : 'off' },
     ];
     if (flyoverRoutes) {
       flyoverRows.push({
@@ -111,17 +108,8 @@ export class UIGameSettings extends UISettings<UIGameSettingsEvents> {
         id: ROUTE_ROW,
         label: 'Route',
         options: playableRouteOptions(flyoverRoutes),
-        value: flyoverRoutes.defaultChoice,
+        value: flyoverRoutes.choice,
       });
-      if (courseKey) {
-        flyoverRows.push({
-          kind: 'select',
-          id: COURSE_ROUTE_ROW,
-          label: 'Route for this course',
-          options: courseRouteOptions(flyoverRoutes),
-          value: flyoverRoutes.courseChoice(courseKey),
-        });
-      }
     }
     flyoverRows.push(
       toRow(slider('flyoverSpeed', 'Playback speed', 0.5, 2, 0.25, 'x')),
@@ -129,7 +117,7 @@ export class UIGameSettings extends UISettings<UIGameSettingsEvents> {
         kind: 'segments',
         id: 'flyoverReturn',
         label: 'When it ends',
-        options: FlyoverReturnOptions,
+        options: [{ label: 'Blend', value: 'blend' }, { label: 'Fade', value: 'fade' }],
         value: values.flyoverReturn,
       },
       {
@@ -147,7 +135,7 @@ export class UIGameSettings extends UISettings<UIGameSettingsEvents> {
       {
         kind: 'select',
         id: 'flyoverFrequency',
-        label: 'Play on',
+        label: 'Auto-play on',
         options: [
           { label: 'Every hole', value: 'every' },
           { label: 'First visit only', value: 'first' },
@@ -156,13 +144,16 @@ export class UIGameSettings extends UISettings<UIGameSettingsEvents> {
         value: values.flyoverFrequency,
       },
     );
+    if (flyoverRoutes) {
+      flyoverRows.push({ kind: 'caption', id: SHORTCUT_ROW, text: 'Press P to play the hole flyover, with auto-play on or off.' });
+    }
     if (options.hasFlyoverSetup) {
       flyoverRows.push({ kind: 'button', id: CONFIGURE_ROW, text: 'Configure flyover camera' });
     }
 
     const groups: { title: string, icon: string, rows: UISettingsRow[] }[] = [
       {
-        title: 'Game',
+        title: 'General',
         icon: golfIcon,
         rows: [
           {
@@ -172,14 +163,14 @@ export class UIGameSettings extends UISettings<UIGameSettingsEvents> {
             options: [{ label: 'Metric', value: 'metric' }, { label: 'Imperial', value: 'imperial' }],
             value: values.units,
           },
-          toRow(slider('stimp', 'Green speed', 6, 14, 1)),
+          toRow(slider('stimp', 'Stimp Level', 6, 14, 1)),
           toRow(slider('gimme', 'Gimme radius', 1, 6, 0.5, 'm')),
           toRow(slider('elevation', 'Elevation', 0, 3000, 100, 'm')),
         ],
       },
       { title: 'Audio', icon: speakerIcon, rows: [toRow(slider('volume', 'Volume', 0, 100, 5, '%'))] },
       ...CAMERA_GROUPS.map(group => ({ title: group.title, icon: group.icon, rows: group.sliders.map(toRow) })),
-      { title: 'Flyover camera', icon: flyoverIcon, rows: flyoverRows },
+      { title: 'Flyover Camera', icon: flyoverIcon, rows: flyoverRows },
     ];
 
     const rows: UISettingsRow[] = [];
@@ -192,7 +183,6 @@ export class UIGameSettings extends UISettings<UIGameSettingsEvents> {
     super(parent, { title: 'Settings', rows, confirmLabel: 'Done', resetLabel: 'Reset to defaults' });
     this.settings = settings;
     this.flyoverRoutes = flyoverRoutes;
-    this.courseKey = courseKey;
 
     this.on('change', (id, value) => this.#handleChange(id, value));
     this.on('action', (id) => {
@@ -203,7 +193,7 @@ export class UIGameSettings extends UISettings<UIGameSettingsEvents> {
     });
     this.on('reset', () => {
       this.settings.reset();
-      this.flyoverRoutes?.resetChoices();
+      this.flyoverRoutes?.resetChoice();
     });
     this.on('open', () => {
       this.#editsOnOpen = this.settings.getEdits();
@@ -227,9 +217,7 @@ export class UIGameSettings extends UISettings<UIGameSettingsEvents> {
     } else if (id === 'units') {
       if (isOneOf(MeasurementUnitChoices, value)) this.settings.set('units', value);
     } else if (id === ROUTE_ROW) {
-      this.flyoverRoutes?.setDefault(String(value));
-    } else if (id === COURSE_ROUTE_ROW) {
-      if (this.courseKey) this.flyoverRoutes?.setCourse(this.courseKey, String(value));
+      this.flyoverRoutes?.setChoice(String(value));
     } else if (id in this.settings.values) {
       this.settings.set(id as NumericKey, Number(value));
     }
@@ -240,10 +228,7 @@ export class UIGameSettings extends UISettings<UIGameSettingsEvents> {
       ...this.settings.values,
       isFlyoverEnabled: this.settings.values.isFlyoverEnabled ? 'on' : 'off',
     };
-    if (this.flyoverRoutes) {
-      values[ROUTE_ROW] = this.flyoverRoutes.defaultChoice;
-      values[COURSE_ROUTE_ROW] = this.flyoverRoutes.courseChoice(this.courseKey);
-    }
+    if (this.flyoverRoutes) values[ROUTE_ROW] = this.flyoverRoutes.choice;
     return values;
   }
 }

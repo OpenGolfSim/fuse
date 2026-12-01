@@ -1083,7 +1083,7 @@
 }
 
 /* --------------------------------------------------------------------------
-   Flyover camera panel: placement only. The panel, tabs and controls come from
+   Flyover camera panel: placement only. The panel and controls come from
    controls.module.css.
    -------------------------------------------------------------------------- */
 .flyoverPanel {
@@ -1092,17 +1092,11 @@
   right: calc(var(--base-padding) + env(safe-area-inset-right));
   z-index: var(--layer-floating-panel);
   width: min(380px, calc(100vw - var(--base-padding) * 2));
-  /* Fixed so switching tabs does not resize the panel */
-  height: min(640px, calc(100vh - var(--base-padding) * 2));
+  max-height: calc(100vh - var(--base-padding) * 2);
 }
 
 .flyoverPanel[hidden] {
   display: none;
-}
-
-/* Just the header showing */
-.flyoverPanelCollapsed {
-  height: auto;
 }
 
 /* Preview bar: along the bottom, so the flight is framed as players see it */
@@ -1112,5 +1106,4 @@
   bottom: calc(var(--base-padding) + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
-  height: auto;
 }

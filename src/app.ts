@@ -15,7 +15,8 @@ export enum OGSKeyCommands {
   ReHit = 9,
   Mulligan = 10,
   Scorecard = 11,
-  ToggleMap = 12
+  ToggleMap = 12,
+  FlyoverPreview = 13
 };
 
 export type SetupMessage = {

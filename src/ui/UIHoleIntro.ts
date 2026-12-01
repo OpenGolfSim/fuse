@@ -43,7 +43,11 @@ export class UIHoleIntro extends UIElementBase<UIHoleIntroEvents> implements Uni
   #meta: HTMLElement;
   #fade: HTMLElement;
   #fadeLevel = 0;
+  #shownAt = 0;
   #handleKeyDown = (event: KeyboardEvent) => {
+    // The key press that started the flyover is still being dispatched when the
+    // card appears, and holding it down repeats; neither is a skip
+    if (event.repeat || event.timeStamp <= this.#shownAt) return;
     if (MODIFIER_KEYS.has(event.key) || event.metaKey || event.ctrlKey || event.altKey) return;
     // Keys typed into a panel control (a tuning slider, a button) are not a skip
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLButtonElement) return;
@@ -96,6 +100,7 @@ export class UIHoleIntro extends UIElementBase<UIHoleIntroEvents> implements Uni
   show() {
     if (this.isOpen) return;
     this.isOpen = true;
+    this.#shownAt = performance.now();
     this.element.classList.add(styles.holeIntroOpen);
     window.addEventListener('keydown', this.#handleKeyDown);
   }
