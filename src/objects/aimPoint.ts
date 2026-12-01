@@ -1,5 +1,5 @@
 import { colors } from '@/utils/colors';
-import { UnitConversions } from '@/utils/units';
+import { UnitConversions, type UnitsAware } from '@/utils/units';
 import * as THREE from 'three';
 import styles from '@/css/ui.module.css';
 
@@ -9,7 +9,7 @@ type AimPointOptions = {
   units?: OpenGolfSim.MeasurementUnits;
 }
 
-export class AimPoint {
+export class AimPoint implements UnitsAware {
   scaleFactor: number;
   units: OpenGolfSim.MeasurementUnits;
   opacity: number;
@@ -229,6 +229,14 @@ export class AimPoint {
     // if (this.camera) {
     //   this.object.lookAt(this.camera.position);
     // }
+  }
+
+  /** Switches units in place; the label repaints on the next update. */
+  setUnits(units: OpenGolfSim.MeasurementUnits) {
+    if (!units || units === this.units) return;
+    this.units = units;
+    this.#cachedTextureKey = undefined;
+    this.#lastAimPoint = undefined;
   }
 
   update(aimPoint: THREE.Vector3, distance: number, height: number, isShotActive: boolean, isPutting = false) {

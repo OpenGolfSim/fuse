@@ -5,25 +5,31 @@ import { UIDropDownMenu, type UIDropDownMenuItem } from './UIDropDownMenu';
 import { app } from '..';
 
 type UIMainMenuOptions = {
+  /** Image for the menu button. Defaults to the OpenGolfSim logo. */
   iconUrl?: string;
+  /** Inline CSS applied to the button image. */
   iconStyle?: string;
 }
 interface UIMainMenuEvents {
+  /** Declared for hosts; Help calls `app.help()` directly. */
   help: () => void;
+  /** Settings was chosen; open the game's settings panel. */
   settings: () => void;
+  /** Debug Stats was chosen; toggle the stats overlay. */
   stats: () => void;
+  /** Declared for hosts; Exit calls `app.exit()` directly. */
   exit: () => void;
 }
 
+/** Logo button with a dropdown of Settings, Debug Stats, Help and Exit. */
 export class UIMainMenu extends UIElementBase<UIMainMenuEvents> {
   dropdown: UIDropDownMenu;
   link: Element;
 
   constructor(parent: string | Element, options: UIMainMenuOptions = {}) {
     super(parent);
-    // this.element = document.createElement('div');
     this.link = document.createElement('a');
-    
+
     const image = document.createElement('img');
     image.src = options.iconUrl ?? iconImage;
     image.className = styles.mainMenuIcon;
@@ -32,11 +38,19 @@ export class UIMainMenu extends UIElementBase<UIMainMenuEvents> {
     }
     this.link.append(image);
     this.element.append(this.link);
-    
     this.element.className = styles.mainMenu;
-    // this.parent.append(this.element);
- 
+
     const menuItems: UIDropDownMenuItem[] = [
+      {
+        label: 'Settings',
+        id: 'settings',
+        action: () => {
+          // Games can open their own panel (e.g. UIGameSettings); the host still
+          // gets the message when it owns the settings UI.
+          this.emit('settings');
+          if (app.appType !== 'web') app.settings();
+        }
+      },
       {
         label: 'Debug Stats',
         id: 'stats',
@@ -51,23 +65,13 @@ export class UIMainMenu extends UIElementBase<UIMainMenuEvents> {
         label: 'Exit',
         id: 'exit',
         action: () => app.exit()
-      }      
+      },
     ];
-    
-    if (app.appType !== 'web') {
-      // TODO: remove this condition for web and make this open an in-game settings dialog instead
-      menuItems.unshift({
-        label: 'Settings',
-        id: 'settings',
-        action: () => app.settings()
-      });
-    }
 
     this.dropdown = new UIDropDownMenu({
-      anchor: this.link, 
+      anchor: this.link,
       placement: 'bottom-start',
       menuItems
     });
-
   }
 }

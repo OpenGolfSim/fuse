@@ -999,3 +999,111 @@
   width: 100%;
   height: 100%;
 }
+
+/* --------------------------------------------------------------------------
+   Settings dialog: size only. The overlay, panel and controls come from
+   controls.module.css.
+   -------------------------------------------------------------------------- */
+.settingsPanel {
+  width: min(92vw, 1000px);
+  /* Fixed so switching tabs does not resize the panel */
+  height: min(92vh, 620px);
+}
+
+/* --------------------------------------------------------------------------
+   Hole intro (flyover title card)
+   -------------------------------------------------------------------------- */
+/* Full-screen tap target above the canvas and below the HUD dialogs, so a tap
+   anywhere on the game skips the flyover. */
+.holeIntro {
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-hole-intro);
+  display: flex;
+  /* Bottom centre: the corners belong to the course map and shot data */
+  align-items: flex-end;
+  justify-content: center;
+  padding: calc(var(--base-padding) * 4);
+  padding-bottom: calc(var(--base-padding) * 4 + env(safe-area-inset-bottom));
+  font-family: var(--font-family);
+  color: var(--text-color);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+}
+
+.holeIntroOpen {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.holeIntroCard {
+  padding: calc(var(--base-padding) * 2) calc(var(--base-padding) * 3);
+  border-left: 3px solid var(--primary-color);
+  border-radius: var(--border-radius);
+  background: var(--bg-color);
+  transform: translateY(calc(var(--base-padding) * 2));
+  transition: transform 0.35s ease;
+}
+
+.holeIntroOpen .holeIntroCard {
+  transform: none;
+}
+
+.holeIntroTitle {
+  font-size: var(--xl-font-size);
+  font-weight: 800;
+  line-height: 1.1;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.holeIntroMeta {
+  margin-top: calc(var(--base-padding) * 0.5);
+  font-size: var(--large-font-size);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.holeIntroHint {
+  margin-top: var(--base-padding);
+  font-size: var(--small-font-size);
+  color: var(--text-color-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.holeIntroFade {
+  position: fixed;
+  inset: 0;
+  z-index: var(--layer-hole-fade);
+  background: var(--fade-color);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
+   Flyover camera panel: placement only. The panel and controls come from
+   controls.module.css.
+   -------------------------------------------------------------------------- */
+.flyoverPanel {
+  position: fixed;
+  top: calc(var(--base-padding) + env(safe-area-inset-top));
+  right: calc(var(--base-padding) + env(safe-area-inset-right));
+  z-index: var(--layer-floating-panel);
+  width: min(380px, calc(100vw - var(--base-padding) * 2));
+  max-height: calc(100vh - var(--base-padding) * 2);
+}
+
+.flyoverPanel[hidden] {
+  display: none;
+}
+
+/* Preview bar: along the bottom, so the flight is framed as players see it */
+.flyoverPanelBar {
+  top: auto;
+  right: auto;
+  bottom: calc(var(--base-padding) + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+}
