@@ -47,12 +47,19 @@ export type CommandMessage = {
   state: 'down' | 'up' | 'press'
 };
 
+// Select specific club
+export type ClubMessage = {
+  type: 'club',
+  club: OpenGolfSim.Club
+};
+
 export type ReadyMessage = {
   type: 'ready'
 };
 
 interface EventMap {
   ready: () => void;
+  club: (club: OpenGolfSim.Club) => void;
   command: (key: CommandMessage['key'], state: CommandMessage['state']) => void;
   shot: (shotData: OpenGolfSim.Shot) => void;
   status: (status: Omit<StatusMessage, 'type'>) => void;
@@ -100,8 +107,9 @@ export class AppBridge extends EventEmitter<EventMap> {
     this.#handleEvent(data);
   }
 
-  #handleEvent(data: CommandMessage | ShotMessage | SetupMessage | StatusMessage) {
+  #handleEvent(data: ClubMessage | CommandMessage | ShotMessage | SetupMessage | StatusMessage) {
     const { type, ...rest } = data;
+    console.log(`Received message type: ${type}`, rest);
     switch (data.type) {
       case 'shot':
         this.emit('shot', data.shot);
@@ -114,6 +122,9 @@ export class AppBridge extends EventEmitter<EventMap> {
         break;
       case 'command':
         this.emit('command', data.key, data.state);
+        break;
+      case 'club':
+        this.emit('club', data.club);
         break;
     }
   }
@@ -167,6 +178,7 @@ export class AppBridge extends EventEmitter<EventMap> {
       startPosition,
       landPosition,
       endPosition,
+      targetPosition,
       lateralSamples,
       heightSamples,
       distanceSamples,
@@ -198,13 +210,20 @@ export class AppBridge extends EventEmitter<EventMap> {
         total: round(total),
         roll: round(roll),
       },
-      shot,
+      shot: {
+        ballSpeed: round(shot.ballSpeed),
+        spinAxis: round(shot.spinAxis),
+        spinSpeed: round(shot.spinSpeed),
+        horizontalLaunchAngle: round(shot.horizontalLaunchAngle),
+        verticalLaunchAngle: round(shot.verticalLaunchAngle),
+      },
       player: playerResult,
       club,
       surface,
       startPosition: startPosition?.toArray().map(round) as [number, number, number] | undefined,
       endPosition: endPosition?.toArray().map(round) as [number, number, number] | undefined,
       landPosition: landPosition?.toArray().map(round) as [number, number, number] | undefined,
+      targetPosition: targetPosition?.toArray().map(round) as [number, number, number] | undefined,
       heightSamples: heightSamples.slice(0, flightEnd).map(round),
       distanceSamples: distanceSamples.slice(0, flightEnd).map(round),
       lateralSamples: lateralSamples.slice(0, flightEnd).map(round)

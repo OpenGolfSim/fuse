@@ -332,7 +332,10 @@ async function setupRange() {
   });
   gameContext.controls.on('toggleStats', () => gameContext.stats?.toggle());
   gameContext.controls.on('testShot', shot => launchShot(shot));
-  gameContext.controls.on('club', (direction) => {
+  gameContext.controls.on('clubSelect', (club) => {
+      if (club) clubChange(club);
+  });
+  gameContext.controls.on('clubUpDown', (direction) => {
     if (gameContext.currentPlayer) {
       const newClub = clubUpDown(gameContext.currentPlayer.clubs, gameContext.currentPlayer.currentClub, direction);
       if (newClub) clubChange(newClub);

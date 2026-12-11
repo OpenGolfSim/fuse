@@ -239,7 +239,10 @@ async function setupControls() {
   gameContext.controls.on('testShot', launchShot);
   gameContext.controls.on('toggleStats', () => gameContext.stats?.toggle());
   gameContext.controls.on('mulligan', () => gameContext.game?.mulligan());
-  gameContext.controls.on('club', (direction) => {
+  gameContext.controls.on('clubSelect', (club) => {
+    gameContext.game?.selectClub(club);
+  });
+  gameContext.controls.on('clubUpDown', (direction) => {
     if (gameContext.game) {
       gameContext.game.clubUpDown(direction);
       gameContext.playerMenu?.update(gameContext.game.activePlayer);

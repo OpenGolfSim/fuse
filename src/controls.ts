@@ -7,7 +7,8 @@ interface CourseKeyboardControlEvents {
   testShot: (shot: OpenGolfSim.Shot) => void;
   toggleStats: () => void;
   scorecard: () => void;
-  club: (direction: number) => void;
+  clubUpDown: (direction: number) => void;
+  clubSelect: (club: OpenGolfSim.Club) => void;
   mulligan: () => void;
   rehit: () => void;
   fullscreen: () => void;
@@ -73,6 +74,9 @@ export class CourseKeyboardControls extends EventEmitter<CourseKeyboardControlEv
       if (this.#gesture && this.#gesture.mode !== 'pending') e.preventDefault();
     }, { passive: false });
 
+    // direct club selection
+    app.on('club', (club) => this.emit('clubSelect', club));
+
     app.on('command', (key, state) => {
       if (!this.#enabled) return;
 
@@ -89,9 +93,9 @@ export class CourseKeyboardControls extends EventEmitter<CourseKeyboardControlEv
         this.aimKeys.backward = state === 'down';
         this.emit('aim', this.aimKeys);
       } else if (key.ogs_code === OGSKeyCommands.ClubUp) {
-        if (state === 'press' || state === 'down') this.emit('club', -1);
+        if (state === 'press' || state === 'down') this.emit('clubUpDown', -1);
       } else if (key.ogs_code === OGSKeyCommands.ClubDown) {
-        if (state === 'press' || state === 'down') this.emit('club', 1);
+        if (state === 'press' || state === 'down') this.emit('clubUpDown', 1);
       } else if (key.ogs_code === OGSKeyCommands.Scorecard) {
         if (state === 'press' || state === 'down') this.emit('scorecard');
       } else if (key.ogs_code === OGSKeyCommands.ToggleMap) {
@@ -133,11 +137,11 @@ export class CourseKeyboardControls extends EventEmitter<CourseKeyboardControlEv
           handled = true;
           break;
         case 'KeyW':
-          this.emit('club', -1);
+          this.emit('clubUpDown', -1);
           handled = true;
           break;
         case 'KeyQ':
-          this.emit('club', 1);
+          this.emit('clubUpDown', 1);
           handled = true;
           break;
         case 'KeyC':

@@ -38,6 +38,7 @@ export type ShotStats = {
   startPosition?: THREE.Vector3;
   landPosition?: THREE.Vector3;
   endPosition?: THREE.Vector3;
+  targetPosition?: THREE.Vector3;
   landLateral?: number;
   landSampleIndex?: number;
   heightSamples: number[];
@@ -224,6 +225,7 @@ export class GolfBall extends EventEmitter<GolfBallEvents> {
       this.trail.addPoint();
     }
     this.stats.startPosition = this.object?.position.clone();
+    this.stats.targetPosition = this.aimPoint.clone();
 
     if (this.physics) {
       if (player?.boost && player.boost > 1) {
@@ -281,11 +283,6 @@ export class GolfBall extends EventEmitter<GolfBallEvents> {
     }
     this.stats.total = this.startPoint.distanceTo(this.object.position);
 
-    if (!this.physics?.isLanded) {
-      this.stats.carry = this.stats.total;
-    } else {
-      this.stats.roll = this.stats.total - this.stats.carry;
-    }
     
     this.stats.lateral = this.getLateralDistance(this.startPoint, this.aimPoint, this.object.position);
 
@@ -294,6 +291,12 @@ export class GolfBall extends EventEmitter<GolfBallEvents> {
       this.stats.landPosition = this.object.position.clone();
       this.stats.landLateral = this.stats.lateral;
       isLandingStep = true;
+    }
+
+    if (!this.physics?.isLanded) {
+      this.stats.carry = this.stats.total;
+    } else {
+      this.stats.roll = this.stats.total - this.stats.carry;
     }
 
     // Always sample the landing step so the flight path ends exactly at the landing point

@@ -22,6 +22,7 @@ declare global {
       name: string;
       id: string;
       distance: number;
+      index?: number;
       loft?: number;
     }
 
@@ -90,6 +91,7 @@ declare global {
       startPosition?: [number, number, number];
       landPosition?: [number, number, number];
       endPosition?: [number, number, number];
+      targetPosition?: [number, number, number];
       ballTrail?: [number, number, number][];
       heightSamples?: number[];
       distanceSamples?: number[];
