@@ -44,12 +44,7 @@ export class UIMainMenu extends UIElementBase<UIMainMenuEvents> {
       {
         label: 'Settings',
         id: 'settings',
-        action: () => {
-          // Games can open their own panel (e.g. UIGameSettings); the host still
-          // gets the message when it owns the settings UI.
-          this.emit('settings');
-          if (app.appType !== 'web') app.settings();
-        }
+        action: () => this.emit('settings')
       },
       {
         label: 'Debug Stats',

@@ -30,6 +30,8 @@ import {
   UIGameSettings,
   GameSettings,
   createDefaultSettings,
+  fromSetupPreferences,
+  toSetupPreferences,
   type GameSettingsValues,
   type UnitsAware,
 } from '@opengolfsim/fuse';
@@ -70,7 +72,9 @@ const gameContext: {
   targetRadius: number,
 
   // Setup Data
-  setupData?: OpenGolfSim.SetupData,  
+  setupData?: OpenGolfSim.SetupData,
+  /** The host's default preferences, for "Reset to defaults" */
+  defaults?: Partial<OpenGolfSim.SetupData>,
 
   // UI
   shotData?: UIShotData,
@@ -455,6 +459,7 @@ async function initializeSetup(payload: any) {
   console.log('Received setup event', payload);
   if (!payload?.setupData) throw new Error('No setupData received in setup event!');
   gameContext.setupData = payload?.setupData as OpenGolfSim.SetupData;
+  gameContext.defaults = payload?.defaults;
   preLoad();
 }
 
@@ -484,10 +489,14 @@ function setupSettings() {
 
   const setupData = gameContext.setupData;
   const defaults = createDefaultSettings(camera.getSettings(), {
+    ...fromSetupPreferences(gameContext.defaults),
     units: setupData?.units,
-    stimp: setupData?.stimpLevel,
   });
-  const settings = new GameSettings(defaults);
+  const settings = new GameSettings(defaults, {
+    saved: fromSetupPreferences(setupData),
+    // Without a host app, edits survive a page refresh in localStorage instead
+    storageKey: app.appType === 'web' ? 'ogs-fuse-settings' : undefined,
+  });
   gameContext.gameSettings = settings;
   gameContext.settings = new UIGameSettings(document.body, { settings, omit: ['gimme', 'volume', 'isFlyoverEnabled', 'flyoverSpeed', 'flyoverReturn', 'flyoverDirection', 'flyoverFrequency'] });
   // Game input is off while the menu is open, so arrow keys reach its sliders
@@ -496,6 +505,7 @@ function setupSettings() {
   };
   gameContext.settings.on('open', () => setGameInput(false));
   gameContext.settings.on('close', () => setGameInput(true));
+  gameContext.settings.on('save', (changes) => app.savePreferences(toSetupPreferences(changes)));
   gameContext.mainMenu?.on('settings', () => gameContext.settings?.open());
 
   const apply = <K extends keyof GameSettingsValues>(key: K, value: GameSettingsValues[K]) => {

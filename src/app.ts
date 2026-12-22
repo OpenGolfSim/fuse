@@ -23,6 +23,8 @@ export type SetupMessage = {
   type: 'setup',
   setupData: OpenGolfSim.SetupData,
   gameData: OpenGolfSim.GameData,
+  /** The host's default preferences, in the shape of `setupData`, for "Reset to defaults" */
+  defaults?: Partial<OpenGolfSim.SetupData>,
 };
 
 export type StatusMessage = {
@@ -201,6 +203,11 @@ export class AppBridge extends EventEmitter<EventMap> {
 
   settings() {
     this.sendMessage({ type: 'settings' });
+  }
+
+  /** Sends changed preferences, in the shape of `setupData`, for the host to merge into what it has saved. */
+  savePreferences(preferences: Partial<OpenGolfSim.SetupData>) {
+    this.sendMessage({ type: 'preferences', preferences });
   }
   
   launchMonitor() {

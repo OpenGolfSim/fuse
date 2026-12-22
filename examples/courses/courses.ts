@@ -28,6 +28,8 @@ import {
   UIGameSettings,
   GameSettings,
   createDefaultSettings,
+  fromSetupPreferences,
+  toSetupPreferences,
   type GameSettingsValues,
   HoleFlyover,
   type HoleFlyoverWaypoints,
@@ -59,6 +61,8 @@ const gameContext: {
 
   // Course Data
   setupData?: OpenGolfSim.SetupData,
+  /** The host's default preferences, for "Reset to defaults" */
+  defaults?: Partial<OpenGolfSim.SetupData>,
   gameData?: OpenGolfSim.GameData,
   course?: CourseLoader,
   game?: CourseGame,
@@ -146,11 +150,14 @@ function setupSettings() {
 
   const setupData = gameContext.setupData;
   const defaults = createDefaultSettings(camera.getSettings(), {
+    ...fromSetupPreferences(gameContext.defaults),
     units: setupData?.units,
-    stimp: setupData?.stimpLevel,
-    gimme: game.gimmeDistances[0],
   });
-  const settings = new GameSettings(defaults);
+  const settings = new GameSettings(defaults, {
+    saved: fromSetupPreferences(setupData),
+    // Without a host app, edits survive a page refresh in localStorage instead
+    storageKey: app.appType === 'web' ? 'ogs-fuse-settings' : undefined,
+  });
   gameContext.gameSettings = settings;
   gameContext.settings = new UIGameSettings(document.body, {
     settings,
@@ -161,6 +168,9 @@ function setupSettings() {
   gameContext.settings.on('configureFlyover', openFlyoverPanel);
   gameContext.settings.on('open', syncGameInput);
   gameContext.settings.on('close', syncGameInput);
+  gameContext.settings.on('save', (changes, route) => {
+    app.savePreferences(toSetupPreferences(changes, { route, gimmeDistances: game.gimmeDistances }));
+  });
   gameContext.mainMenu?.on('settings', () => gameContext.settings?.open());
 
   const apply = <K extends keyof GameSettingsValues>(key: K, value: GameSettingsValues[K]) => {
@@ -207,7 +217,11 @@ function setupFlyover() {
 
   const flyover = new HoleFlyover(camera, { groundMeshes: course.getGroundMeshes() });
   gameContext.flyover = flyover;
-  gameContext.flyoverRoutes = new FlyoverRoutes();
+  gameContext.flyoverRoutes = new FlyoverRoutes({
+    choice: gameContext.setupData?.flyover?.route,
+    defaultChoice: gameContext.defaults?.flyover?.route,
+    isChoiceStored: app.appType === 'web',
+  });
   gameContext.holeIntro = new UIHoleIntro(document.body, { units: gameContext.setupData?.units });
   gameContext.holeIntro.on('skip', () => flyover.skip());
 
@@ -540,6 +554,7 @@ async function handleSetup(payload: any) {
   if (!payload?.gameData) throw new Error('No gameData received in setup event!');
   gameContext.setupData = payload?.setupData as OpenGolfSim.SetupData;
   gameContext.gameData = payload?.gameData as OpenGolfSim.GameData;
+  gameContext.defaults = payload?.defaults;
   preLoad();
 }
 

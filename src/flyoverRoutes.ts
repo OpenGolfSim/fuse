@@ -225,8 +225,14 @@ type StoredRoutes = {
 type FlyoverRoutesOptions = {
   /** Routes on offer; the first is the fallback. Defaults to `FlyoverPresets`. */
   routes?: FlyoverRoute[];
-  /** localStorage key. Defaults to 'ogs-fuse-flyoverRoutes'. */
+  /** localStorage key for the calibration, and the route choice with `isChoiceStored`. Defaults to 'ogs-fuse-flyoverRoutes'. */
   storageKey?: string;
+  /** The route choice the player saved: a route id or 'random'. An unknown id is ignored. */
+  choice?: string;
+  /** The choice a reset returns to. Defaults to the first route. */
+  defaultChoice?: string;
+  /** Also keep the route choice in localStorage, for play without a host app. Defaults to false. */
+  isChoiceStored?: boolean;
 };
 
 interface FlyoverRoutesEvents {
@@ -247,6 +253,8 @@ export class FlyoverRoutes extends EventEmitter<FlyoverRoutesEvents> {
   readonly routes: readonly FlyoverRoute[];
 
   #storageKey: string;
+  #isChoiceStored: boolean;
+  #defaultChoice: string;
   #choice: string;
   #edits: Partial<FlyoverCalibration> = {};
   #lastRandom?: string;
@@ -256,7 +264,11 @@ export class FlyoverRoutes extends EventEmitter<FlyoverRoutesEvents> {
     this.routes = options.routes ?? FlyoverPresets;
     if (this.routes.length === 0) throw new Error('FlyoverRoutes needs at least one route');
     this.#storageKey = options.storageKey ?? 'ogs-fuse-flyoverRoutes';
-    this.#choice = this.routes[0].id;
+    this.#isChoiceStored = options.isChoiceStored ?? false;
+    this.#defaultChoice = options.defaultChoice && this.#isChoice(options.defaultChoice)
+      ? options.defaultChoice
+      : this.routes[0].id;
+    this.#choice = options.choice && this.#isChoice(options.choice) ? options.choice : this.#defaultChoice;
     this.#load();
   }
 
@@ -282,16 +294,16 @@ export class FlyoverRoutes extends EventEmitter<FlyoverRoutesEvents> {
 
   /** Chooses a route, or 'random'. */
   setChoice(choice: string) {
-    if (choice !== RANDOM_ROUTE && !this.hasRoute(choice)) return;
+    if (!this.#isChoice(choice)) return;
     if (choice === this.#choice) return;
     this.#choice = choice;
     this.#save();
     this.emit('change');
   }
 
-  /** Goes back to the first route. Calibration is kept. */
+  /** Goes back to the default choice. Calibration is kept. */
   resetChoice() {
-    this.setChoice(this.routes[0].id);
+    this.setChoice(this.#defaultChoice);
   }
 
   /**
@@ -363,10 +375,15 @@ export class FlyoverRoutes extends EventEmitter<FlyoverRoutesEvents> {
     });
   }
 
+  /** True for 'random' or the id of a route on offer. */
+  #isChoice(choice: string) {
+    return choice === RANDOM_ROUTE || this.hasRoute(choice);
+  }
+
   #save() {
     try {
       const stored: StoredRoutes = {};
-      if (this.#choice !== this.routes[0].id) stored.defaultRoute = this.#choice;
+      if (this.#isChoiceStored && this.#choice !== this.#defaultChoice) stored.defaultRoute = this.#choice;
       if (Object.keys(this.#edits).length > 0) stored.calibration = this.#edits;
       if (Object.keys(stored).length === 0) {
         localStorage.removeItem(this.#storageKey);
@@ -382,8 +399,7 @@ export class FlyoverRoutes extends EventEmitter<FlyoverRoutesEvents> {
       const raw = localStorage.getItem(this.#storageKey);
       if (!raw) return;
       const stored = JSON.parse(raw) as StoredRoutes;
-      if (typeof stored.defaultRoute === 'string'
-        && (stored.defaultRoute === RANDOM_ROUTE || this.hasRoute(stored.defaultRoute))) {
+      if (this.#isChoiceStored && typeof stored.defaultRoute === 'string' && this.#isChoice(stored.defaultRoute)) {
         this.#choice = stored.defaultRoute;
       }
       for (const key of CALIBRATION_KEYS) {

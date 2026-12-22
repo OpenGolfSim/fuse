@@ -3,6 +3,7 @@ import { type CameraSettingsValues } from '@/camera';
 import { FlyoverReturnModes } from '@/flyover';
 import { DefaultFlyoverPlayback, FlyoverDirectionChoices, FlyoverFrequencies, type FlyoverPlayback } from '@/flyoverRoutes';
 import { isOneOf } from '@/utils/types';
+import { DefaultGimmeDistances } from '@/utils/data';
 
 /** The unit systems the UI can show. */
 export const MeasurementUnitChoices: readonly OpenGolfSim.MeasurementUnits[] = ['metric', 'imperial'];
@@ -32,9 +33,10 @@ const SETTING_CHOICES: Partial<Record<keyof GameSettingsValues, readonly string[
 };
 
 /**
- * Starting values for a game: the camera's own settings and the standard game
- * options, with the game's `overrides` on top. An override left undefined, such
- * as one the host did not send, keeps the standard value.
+ * The values "Reset to defaults" returns to: the camera's own settings and the
+ * standard game options, with `overrides` on top. Pass the host's defaults as
+ * overrides; an override left undefined, such as one the host did not send,
+ * keeps the standard value. The player's saved values go to `GameSettings` as `saved`.
  */
 export function createDefaultSettings(
   camera: CameraSettingsValues,
@@ -43,6 +45,8 @@ export function createDefaultSettings(
   const given = Object.fromEntries(Object.entries(overrides).filter(([, value]) => value !== undefined));
   return {
     ...camera,
+    // The camera starts at the player's saved offset, so it can't serve as the default
+    cameraOffset: 0,
     units: 'metric',
     stimp: 8,
     gimme: 2,
@@ -54,8 +58,99 @@ export function createDefaultSettings(
   };
 }
 
+/**
+ * Changed settings in the shape of `setupData`, for `app.savePreferences`.
+ * Only the given values are included, so the host can merge them into what it has saved.
+ */
+export function toSetupPreferences(
+  changes: Partial<GameSettingsValues>,
+  options: {
+    /** The flyover route choice, when it changed. */
+    route?: string;
+    /** The game's current gimme distances; `gimme` replaces the first. */
+    gimmeDistances?: number[];
+  } = {},
+): Partial<OpenGolfSim.SetupData> {
+  const { route, gimmeDistances = DefaultGimmeDistances } = options;
+  return compact({
+    units: changes.units,
+    stimpLevel: changes.stimp,
+    elevation: changes.elevation,
+    cameraOffset: changes.cameraOffset,
+    volume: changes.volume,
+    isFlyoverEnabled: changes.isFlyoverEnabled,
+    gimmeDistances: changes.gimme === undefined ? undefined : [changes.gimme, ...gimmeDistances.slice(1)],
+    aimCamera: {
+      height: changes.cameraHeight,
+      distance: changes.cameraDistance,
+      fov: changes.cameraFov,
+      aimSpeed: changes.aimSpeed,
+    },
+    followCamera: {
+      height: changes.followHeight,
+      distance: changes.followDistance,
+      fov: changes.followFov,
+      delay: changes.followDelay,
+      smoothing: changes.followSmoothing,
+    },
+    flyover: {
+      route,
+      speed: changes.flyoverSpeed,
+      returnMode: changes.flyoverReturn,
+      direction: changes.flyoverDirection,
+      frequency: changes.flyoverFrequency,
+    },
+  });
+}
+
+/**
+ * Settings from `setupData`, or from the host's defaults, by their names in
+ * `GameSettingsValues`. Units are left out: they are the host's own setting.
+ */
+export function fromSetupPreferences(setupData: Partial<OpenGolfSim.SetupData> = {}): Partial<GameSettingsValues> {
+  const { aimCamera = {}, followCamera = {}, flyover = {} } = setupData;
+  return compact({
+    stimp: setupData.stimpLevel,
+    gimme: setupData.gimmeDistances?.[0],
+    elevation: setupData.elevation,
+    cameraOffset: setupData.cameraOffset,
+    volume: setupData.volume,
+    isFlyoverEnabled: setupData.isFlyoverEnabled,
+    cameraHeight: aimCamera.height,
+    cameraDistance: aimCamera.distance,
+    cameraFov: aimCamera.fov,
+    aimSpeed: aimCamera.aimSpeed,
+    followHeight: followCamera.height,
+    followDistance: followCamera.distance,
+    followFov: followCamera.fov,
+    followDelay: followCamera.delay,
+    followSmoothing: followCamera.smoothing,
+    flyoverSpeed: flyover.speed,
+    flyoverReturn: flyover.returnMode,
+    flyoverDirection: flyover.direction,
+    flyoverFrequency: flyover.frequency,
+  });
+}
+
+/** Drops undefined values, and groups left empty by that, so only real changes are sent. */
+function compact<T extends object>(value: T): T {
+  const result: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (item === undefined) continue;
+    if (item && typeof item === 'object' && !Array.isArray(item)) {
+      const inner = compact(item);
+      if (Object.keys(inner).length > 0) result[key] = inner;
+      continue;
+    }
+    result[key] = item;
+  }
+  return result as T;
+}
+
 type GameSettingsOptions = {
-  /** localStorage key edits are saved under. Defaults to 'ogs-fuse-settings'. */
+  /** Values the player saved earlier, from `fromSetupPreferences`. */
+  saved?: Partial<GameSettingsValues>;
+  /** Also keep edits in localStorage under this key, over `saved`. For play without a host app. */
   storageKey?: string;
 };
 
@@ -65,11 +160,12 @@ interface GameSettingsEvents {
 }
 
 /**
- * Player settings with persistence. Only values the player has edited are
- * saved, so a host that sends new defaults (units, stimp) is not overridden
- * until the player changes that value.
+ * Player settings: defaults with the player's saved values on top. The host
+ * app stores the values (see `toSetupPreferences`); without one, a
+ * `storageKey` keeps them in localStorage.
  *
- *   const settings = new GameSettings(createDefaultSettings(camera.getSettings(), { units }));
+ *   const defaults = createDefaultSettings(camera.getSettings(), { ...fromSetupPreferences(hostDefaults), units });
+ *   const settings = new GameSettings(defaults, { saved: fromSetupPreferences(setupData) });
  *   settings.on('change', (key, value) => { … });
  *   settings.applySaved();
  */
@@ -78,14 +174,14 @@ export class GameSettings extends EventEmitter<GameSettingsEvents> {
   readonly values: GameSettingsValues;
 
   #defaults: GameSettingsValues;
-  #storageKey: string;
+  #storageKey?: string;
   #edited: Partial<GameSettingsValues> = {};
 
   constructor(defaults: GameSettingsValues, options: GameSettingsOptions = {}) {
     super();
     this.#defaults = { ...defaults };
-    this.#storageKey = options.storageKey ?? 'ogs-fuse-settings';
-    this.#edited = this.#load();
+    this.#storageKey = options.storageKey;
+    this.#edited = this.#validate({ ...options.saved, ...this.#readStorage() });
     this.values = { ...defaults, ...this.#edited };
   }
 
@@ -145,6 +241,7 @@ export class GameSettings extends EventEmitter<GameSettingsEvents> {
   }
 
   #save() {
+    if (!this.#storageKey) return;
     try {
       if (Object.keys(this.#edited).length === 0) {
         localStorage.removeItem(this.#storageKey);
@@ -154,22 +251,29 @@ export class GameSettings extends EventEmitter<GameSettingsEvents> {
     } catch { /* non-fatal: private browsing or blocked storage */ }
   }
 
-  /** Saved edits, keeping only known keys whose type matches the default. */
-  #load(): Partial<GameSettingsValues> {
-    const edited: Record<string, unknown> = {};
+  /** Edits kept in localStorage, when there is a storage key. */
+  #readStorage(): Record<string, unknown> {
+    if (!this.#storageKey) return {};
     try {
       const raw = localStorage.getItem(this.#storageKey);
-      if (!raw) return {};
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
-      for (const [key, fallback] of Object.entries(this.#defaults)) {
-        const value = parsed[key];
-        if (typeof value !== typeof fallback) continue;
-        if (typeof value === 'number' && !Number.isFinite(value)) continue;
-        const choices = SETTING_CHOICES[key as keyof GameSettingsValues];
-        if (choices && !isOneOf(choices, value)) continue;
-        edited[key] = value;
-      }
-    } catch { /* non-fatal: unreadable or malformed storage */ }
+      const parsed: unknown = raw ? JSON.parse(raw) : null;
+      return parsed && typeof parsed === 'object' ? parsed as Record<string, unknown> : {};
+    } catch {
+      return {}; // non-fatal: blocked, unreadable or malformed storage
+    }
+  }
+
+  /** Keeps only known keys whose type matches the default, and values on their list of choices. */
+  #validate(source: Record<string, unknown>): Partial<GameSettingsValues> {
+    const edited: Record<string, unknown> = {};
+    for (const [key, fallback] of Object.entries(this.#defaults)) {
+      const value = source[key];
+      if (typeof value !== typeof fallback) continue;
+      if (typeof value === 'number' && !Number.isFinite(value)) continue;
+      const choices = SETTING_CHOICES[key as keyof GameSettingsValues];
+      if (choices && !isOneOf(choices, value)) continue;
+      edited[key] = value;
+    }
     return edited as Partial<GameSettingsValues>;
   }
 }

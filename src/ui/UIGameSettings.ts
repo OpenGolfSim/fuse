@@ -62,6 +62,11 @@ const CAMERA_GROUPS: { title: string, icon: string, sliders: SliderSpec[] }[] = 
 interface UIGameSettingsEvents extends UISettingsEvents {
   /** The flyover setup button was pressed. The menu has closed; open the calibration panel. */
   configureFlyover: () => void;
+  /**
+   * The panel closed with values that differ from when it opened. Gives only
+   * the changed values. A cancel has already reverted them, so it sends nothing.
+   */
+  save: (changes: Partial<GameSettingsValues>, route?: string) => void;
 }
 
 /**
@@ -83,6 +88,8 @@ export class UIGameSettings extends UISettings<UIGameSettingsEvents> {
   flyoverRoutes?: FlyoverRoutes;
 
   #editsOnOpen: Partial<GameSettingsValues> = {};
+  #valuesOnOpen?: GameSettingsValues;
+  #routeOnOpen?: string;
 
   constructor(parent: string | Element, options: UIGameSettingsOptions) {
     const { settings, flyoverRoutes } = options;
@@ -197,12 +204,28 @@ export class UIGameSettings extends UISettings<UIGameSettingsEvents> {
     });
     this.on('open', () => {
       this.#editsOnOpen = this.settings.getEdits();
+      this.#valuesOnOpen = { ...this.settings.values };
+      this.#routeOnOpen = this.flyoverRoutes?.choice;
     });
     // Fires after the controls have reverted, which saved the old values as edits
     this.on('cancel', () => this.settings.restoreEdits(this.#editsOnOpen));
+    this.on('close', () => this.#emitChanges());
     // Resets and outside edits repaint the controls; setValues does not emit
     this.settings.on('change', () => this.setValues(this.#toControlValues()));
     this.flyoverRoutes?.on('change', () => this.setValues(this.#toControlValues()));
+  }
+
+  #emitChanges() {
+    const before = this.#valuesOnOpen;
+    if (!before) return;
+    const changes: Record<string, unknown> = {};
+    for (const key of Object.keys(before) as (keyof GameSettingsValues)[]) {
+      if (this.settings.values[key] !== before[key]) changes[key] = this.settings.values[key];
+    }
+    const route = this.flyoverRoutes?.choice;
+    const isRouteChanged = route !== this.#routeOnOpen;
+    if (Object.keys(changes).length === 0 && !isRouteChanged) return;
+    this.emit('save', changes as Partial<GameSettingsValues>, isRouteChanged ? route : undefined);
   }
 
   #handleChange(id: string, value: string | number) {
