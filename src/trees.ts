@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, deinterleaveGeometry } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createTreeShape, TreeCollider, type TreeShape, type TreeShapeSource } from '@/physics/treeCollision';
 import { seededRandom } from '@/utils/random';
 import { isMeshObject } from '@/utils/mesh';
 import { QualityMode } from '@/utils/quality';
@@ -47,6 +48,7 @@ type LODEntry = {
   batches: BatchEntry[];
   impostor?: ImpostorEntry;
   allMatrices: THREE.Matrix4[];
+  shape: TreeShape;           // collision geometry, shared by every copy
   positions: Float32Array;    // XZ per planted tree
   cullRadius: number;         // approx tree bounding radius for frustum test
   lodDistances: number[];
@@ -99,6 +101,8 @@ export class TreePlanter {
   treeGroup: THREE.Group;
   #raycaster: THREE.Raycaster;
   lodEntries: LODEntry[] = [];
+  /** The first planted model, kept for previews such as the tree lab. */
+  sample?: { model: THREE.Group, shape: TreeShape };
   #init: boolean = false;
   #lastCamX = 0;
   #lastCamZ = 0;  
@@ -354,6 +358,7 @@ export class TreePlanter {
     }
 
     const batches: BatchEntry[] = [];
+    const shapeSources: TreeShapeSource[] = [];
     for (const { material, perLevel } of groups.values()) {
       // Merge same-material submeshes within each LOD level into one geometry
       const lodGeos = perLevel.map(list =>
@@ -383,6 +388,10 @@ export class TreePlanter {
       // Billboard-only = this material has geometry at no other level
       const isBillboardOnly = hasBillboard && lodGeos.filter(Boolean).length === 1;
       const batchMaterial = this.#makeBatchMaterial(material, isBillboardOnly);
+
+      // The most detailed level is the collision shape
+      const detailed = lodGeos[0];
+      if (detailed) shapeSources.push({ geometry: detailed, material });
 
       let maxVerts = 0;
       let maxIndices = 0;
@@ -422,10 +431,15 @@ export class TreePlanter {
       this.treeGroup.add(batched);
       batches.push({ mesh: batched, lodGeometryIds, instanceIds });
       // BatchedMesh copied the data into its own buffers — free the temporary clones
-      for (const g of lodGeos) g?.dispose();
+      // (the collision shape takes its own copy below)
+      for (const g of lodGeos.slice(1)) g?.dispose();
 
     }
     
+    const shape = createTreeShape(shapeSources);
+    for (const source of shapeSources) source.geometry.dispose();
+    this.sample ??= { model: meshGroup, shape };
+
     let impostor: ImpostorEntry | undefined;
     if (impostorDef) {
       impostor = this.#buildImpostor(impostorDef, matrices, count, pickedColors);
@@ -451,6 +465,7 @@ export class TreePlanter {
       batches,
       impostor,
       allMatrices: matrices,
+      shape,
       positions,
       cullRadius,
       maxDistance: treeConfig.maxDistance ?? Infinity,
@@ -536,6 +551,13 @@ export class TreePlanter {
     this.treeGroup.add(mesh);
 
     return { mesh, posScale, realScale, level };
+  }
+
+  /** A collider over every planted tree. */
+  createCollider(): TreeCollider {
+    const collider = new TreeCollider();
+    for (const { shape, allMatrices } of this.lodEntries) collider.add(shape, allMatrices);
+    return collider;
   }
 
   static loadTree(tree: THREE.Object3D) {

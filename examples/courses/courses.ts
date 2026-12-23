@@ -33,6 +33,8 @@ import {
   type GameSettingsValues,
   HoleFlyover,
   type HoleFlyoverWaypoints,
+  TreeLab,
+  type TreeCollider,
   FlyoverRoutes,
   type UnitsAware,
   UIHoleIntro,
@@ -87,6 +89,8 @@ const gameContext: {
   settings?: UIGameSettings,
   holeIntro?: UIHoleIntro,
   flyoverPanel?: UIFlyoverSettings,
+  treeLab?: TreeLab,
+  treeCollider?: TreeCollider,
   dialogs: {
     scorecard?: UIScorecard,
     hazard?: UIHazardDialog,
@@ -128,7 +132,8 @@ const isFlyoverDebug = new URLSearchParams(window.location.search).has('flyoverD
 
 
 function launchShot(shot: OpenGolfSim.Shot) {
-  if (!gameContext.golfBall) return;
+  // The lab fires its own shots; a real one waits until it is closed
+  if (!gameContext.golfBall || gameContext.treeLab) return;
 
   // A real shot always wins over the hole preview
   gameContext.flyover?.skip();
@@ -141,6 +146,23 @@ function launchShot(shot: OpenGolfSim.Shot) {
     const trackingScale = Math.min(shot.ballSpeed / 150, 1);
     gameContext.camera?.setTracking(true, trackingScale);
   }
+}
+
+/** Swaps the course for a single tree, to tune how the ball reacts to it. */
+function openTreeLab() {
+  const tree = gameContext.course?.planter?.sample;
+  if (!tree || !gameContext.gameSettings || gameContext.treeLab) return;
+  gameContext.treeLab = new TreeLab({ tree, settings: gameContext.gameSettings, parent: document.body });
+  gameContext.treeLab.on('close', () => {
+    gameContext.treeLab?.dispose();
+    gameContext.treeLab = undefined;
+    syncGameInput();
+    setHudHidden(false);
+  });
+  syncGameInput();
+  setHudHidden(true);
+  gameContext.holeIntro?.hide();
+  gameContext.flyover?.skip();
 }
 
 /** Settings menu: game options, volume and camera tuning. Edits are saved and applied live. */
@@ -163,14 +185,25 @@ function setupSettings() {
     settings,
     omit: ['elevation'],
     flyoverRoutes: gameContext.flyoverRoutes,
+    hasTreeCollision: !!gameContext.course?.planter,
+    hasTreeLab: !!gameContext.course?.planter?.sample,
     hasFlyoverSetup: isFlyoverDebug,
+    hasFlyoverPreview: game.gameMode !== 'minigolf',
   });
+  gameContext.settings.on('previewFlyover', previewFromSettings);
   gameContext.settings.on('configureFlyover', openFlyoverPanel);
+  gameContext.settings.on('openTreeLab', openTreeLab);
   gameContext.settings.on('open', syncGameInput);
   gameContext.settings.on('close', syncGameInput);
   gameContext.settings.on('save', (changes, route) => {
     app.savePreferences(toSetupPreferences(changes, { route, gimmeDistances: game.gimmeDistances }));
   });
+  const planter = gameContext.course?.planter;
+  if (planter && gameContext.golfBall) {
+    gameContext.treeCollider = planter.createCollider();
+    gameContext.treeCollider.settings = settings.values;
+    gameContext.golfBall.physics.trees = gameContext.treeCollider;
+  }
   gameContext.mainMenu?.on('settings', () => gameContext.settings?.open());
 
   const apply = <K extends keyof GameSettingsValues>(key: K, value: GameSettingsValues[K]) => {
@@ -238,6 +271,7 @@ function setupFlyover() {
   });
   flyover.on('done', () => {
     gameContext.holeIntro?.hide();
+    gameContext.settings?.resume();
     syncGameInput();
   });
 
@@ -256,6 +290,7 @@ function setupFlyover() {
 function syncGameInput() {
   if (!gameContext.controls) return;
   gameContext.controls.enabled = !gameContext.settings?.isOpen
+    && !gameContext.treeLab
     && !gameContext.flyover?.isActive
     && !gameContext.isConfiguringFlyover;
 }
@@ -357,6 +392,14 @@ function previewFlyover() {
   if (dialogs.scorecard?.isOpen || dialogs.hazard?.isOpen) return;
   const waypoints = previewWaypoints();
   if (waypoints) playFlyover(waypoints);
+}
+
+/** The settings menu's preview: flies the current hole with the menu out of the way, then brings it back. */
+function previewFromSettings() {
+  gameContext.settings?.suspend();
+  previewFlyover();
+  // Nothing flew, e.g. the hole is too short for a flyover or a ball is in the air
+  if (!gameContext.flyover?.isActive) gameContext.settings?.resume();
 }
 
 function setupNextShot() {
@@ -819,6 +862,13 @@ function animate(animDelta: number) {
   }
 
   gameContext.renderer?.clear();
+
+  if (gameContext.treeLab) {
+    gameContext.treeLab.update(delta);
+    gameContext.renderer?.renderScene(gameContext.treeLab.scene, gameContext.treeLab.camera);
+    gameContext.stats?.end();
+    return;
+  }
 
   gameContext.controls?.update(delta);
   // gameContext.clouds?.update(delta);
