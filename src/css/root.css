@@ -6,6 +6,16 @@
   --font-family: 'Rubik', Roboto, Helvetica, Arial, sans-serif;
   --font-mono: 'Hack', 'Courier', monospace;
   --primary-color: #21d48d;
+
+  /* Ball trail colour presets: the menu swatches and the 3D trail read these */
+  --trail-color-kept: #9aa0a6;
+  --trail-color-red: #fc4723;
+  --trail-color-orange: #ff9a1f;
+  --trail-color-yellow: #ffe14a;
+  --trail-color-white: #ffffff;
+  --trail-color-green: #21d48d;
+  --trail-color-blue: #3aa8ff;
+
   --danger-color: #d43f21;
   --blue-color: #0a78c2;
   --red-color: var(--danger-color);

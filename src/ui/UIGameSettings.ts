@@ -6,8 +6,10 @@ import speakerIcon from '@phosphor-icons/core/assets/regular/speaker-high.svg?ra
 import cameraIcon from '@phosphor-icons/core/assets/regular/camera.svg?raw';
 import videoCameraIcon from '@phosphor-icons/core/assets/regular/video-camera.svg?raw';
 import flyoverIcon from '@phosphor-icons/core/assets/regular/airplane-tilt.svg?raw';
+import trailIcon from '@phosphor-icons/core/assets/regular/path.svg?raw';
 import { OnOffOptions, toDomId, type UIChoiceOption } from './controlElements';
 import { FlyoverMenuOptions, playerRouteOptions } from './flyoverOptions';
+import { TrailMenuOptions } from './trailOptions';
 import { UISettings, type UISettingsEvents, type UISettingsRow } from './UISettings';
 import { stepFormat } from './UISlider';
 
@@ -167,6 +169,24 @@ export class UIGameSettings extends UISettings<UIGameSettingsEvents> {
         icon: group.icon,
         rows: group.sliders.map(toRow),
       })),
+      {
+        title: 'Ball Trail',
+        icon: trailIcon,
+        rows: [
+          toggle('isTrailVisible', 'Ball trail'),
+          choice('trailPattern', 'Style', TrailMenuOptions.pattern),
+          choice('trailColorMode', 'Colouring', TrailMenuOptions.colorMode),
+          choice('trailColor', 'Colour', TrailMenuOptions.color),
+          choice('trailEndColor', 'Second colour', TrailMenuOptions.color),
+          toRow(slider('trailWidth', 'Width', 1, 30, 1, 'cm')),
+          toRow(slider('trailOpacity', 'Opacity', 10, 100, 5, '%')),
+          toRow(slider('trailFade', 'End fade', 0, 20, 1, 'm')),
+          toRow(slider('trailDashLength', 'Dash length', 0.5, 6, 0.5, 'm')),
+          toRow(slider('trailDashFill', 'Dash fill', 20, 90, 5, '%')),
+          toRow(slider('trailHeightRange', 'Height for second colour', 5, 60, 5, 'm')),
+          choice('trailClear', 'Clears on', TrailMenuOptions.clear),
+        ],
+      },
       { title: 'Flyover Camera', icon: flyoverIcon, rows: flyoverRows },
     ];
 

@@ -193,6 +193,8 @@ function setupSettings() {
         gameContext.holeIntro,
       ];
       for (const display of displays) display?.setUnits(units);
+    } else if (key.startsWith('trail') || key === 'isTrailVisible') {
+      gameContext.golfBall?.applyTrailSettings(settings.values);
     } else if (key === 'stimp' && gameContext.golfBall) {
       gameContext.golfBall.physics.stimpLevel = Number(value);
     } else if (key === 'gimme') {
@@ -393,6 +395,7 @@ function setupNextShot() {
   gameContext.courseMap?.updateHole(gameContext.game.activeHole);
 
   gameContext.game.autoSelectClub();
+  gameContext.golfBall?.setClub(gameContext.game.activePlayer.currentClub?.id);
   gameContext.playerMenu?.update(gameContext.game.activePlayer);
   app.sendPlayerUpdate(gameContext.game.activePlayer, gameContext.startPoint.toArray());
 
@@ -506,6 +509,7 @@ async function setupControls() {
   gameContext.controls.on('club', (direction) => {
     if (gameContext.game) {
       gameContext.game.clubUpDown(direction);
+      gameContext.golfBall?.setClub(gameContext.game.activePlayer.currentClub?.id);
       gameContext.playerMenu?.update(gameContext.game.activePlayer);
       app.sendPlayerUpdate(gameContext.game.activePlayer, gameContext.startPoint.toArray());
     }
@@ -743,6 +747,7 @@ async function setupCourse() {
     // handle club change
     if (gameContext.game) {
       gameContext.game.selectClub(club);
+      gameContext.golfBall?.setClub(club.id);
       gameContext.playerMenu?.update(gameContext.game.activePlayer);
       app.sendPlayerUpdate(gameContext.game.activePlayer, gameContext.startPoint.toArray());
     }

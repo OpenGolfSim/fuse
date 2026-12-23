@@ -1,6 +1,9 @@
 import EventEmitter from 'eventemitter3';
 import { type CameraSettingsValues } from '@/camera';
 import { FlyoverReturnModes } from '@/flyover';
+import {
+  DefaultBallTrailSettings, TrailClearChoices, TrailColorModes, TrailColors, TrailPatterns, type BallTrailSettings,
+} from '@/objects/ballTrail';
 import { DefaultFlyoverPlayback, FlyoverDirectionChoices, FlyoverFrequencies, type FlyoverPlayback } from '@/flyoverRoutes';
 import { isOneOf } from '@/utils/types';
 import { DefaultGimmeDistances } from '@/utils/data';
@@ -11,6 +14,7 @@ export const MeasurementUnitChoices: readonly OpenGolfSim.MeasurementUnits[] = [
 /** Every player-adjustable value. Units are noted per field; SI unless stated. */
 export type GameSettingsValues =
   & CameraSettingsValues
+  & BallTrailSettings
   & FlyoverPlayback
   & {
     /** Units shown in the UI; physics always stays in SI. */
@@ -33,6 +37,11 @@ export const SETTING_CHOICES: Partial<Record<keyof GameSettingsValues, readonly 
   flyoverReturn: FlyoverReturnModes,
   flyoverDirection: FlyoverDirectionChoices,
   flyoverFrequency: FlyoverFrequencies,
+  trailPattern: TrailPatterns,
+  trailColorMode: TrailColorModes,
+  trailColor: TrailColors,
+  trailEndColor: TrailColors,
+  trailClear: TrailClearChoices,
 };
 
 /**
@@ -56,6 +65,7 @@ export function createDefaultSettings(
     elevation: 0,
     isFlyoverEnabled: false,
     ...DefaultFlyoverPlayback,
+    ...DefaultBallTrailSettings,
     volume: 100,
     ...given,
   };
@@ -83,6 +93,20 @@ export function toSetupPreferences(
     volume: changes.volume,
     isFlyoverEnabled: changes.isFlyoverEnabled,
     gimmeDistances: changes.gimme === undefined ? undefined : [changes.gimme, ...gimmeDistances.slice(1)],
+    ballTrail: {
+      isVisible: changes.isTrailVisible,
+      pattern: changes.trailPattern,
+      colorMode: changes.trailColorMode,
+      color: changes.trailColor,
+      endColor: changes.trailEndColor,
+      width: changes.trailWidth,
+      opacity: changes.trailOpacity,
+      fade: changes.trailFade,
+      dashLength: changes.trailDashLength,
+      dashFill: changes.trailDashFill,
+      heightRange: changes.trailHeightRange,
+      clear: changes.trailClear,
+    },
     aimCamera: {
       height: changes.cameraHeight,
       distance: changes.cameraDistance,
@@ -119,6 +143,18 @@ export function fromSetupPreferences(setupData: Partial<OpenGolfSim.SetupData> =
     cameraOffset: setupData.cameraOffset,
     volume: setupData.volume,
     isFlyoverEnabled: setupData.isFlyoverEnabled,
+    isTrailVisible: setupData.ballTrail?.isVisible,
+    trailPattern: setupData.ballTrail?.pattern,
+    trailColorMode: setupData.ballTrail?.colorMode,
+    trailColor: setupData.ballTrail?.color,
+    trailEndColor: setupData.ballTrail?.endColor,
+    trailWidth: setupData.ballTrail?.width,
+    trailOpacity: setupData.ballTrail?.opacity,
+    trailFade: setupData.ballTrail?.fade,
+    trailDashLength: setupData.ballTrail?.dashLength,
+    trailDashFill: setupData.ballTrail?.dashFill,
+    trailHeightRange: setupData.ballTrail?.heightRange,
+    trailClear: setupData.ballTrail?.clear,
     cameraHeight: aimCamera.height,
     cameraDistance: aimCamera.distance,
     cameraFov: aimCamera.fov,
