@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { attribute, materialOpacity, max, varying, varyingProperty } from 'three/tsl';
+import { blocksView, DefaultTreeFadeSettings, ditherMask, type TreeFadeSettings } from '@/treeFade';
 import { mergeGeometries, deinterleaveGeometry } from 'three/addons/utils/BufferGeometryUtils.js';
 import { seededRandom } from '@/utils/random';
 import { isMeshObject } from '@/utils/mesh';
@@ -41,6 +43,7 @@ type ImpostorEntry = {
   posScale: THREE.InstancedBufferAttribute; // xyz = quad center (world), w = 0 when hidden
   realScale: Float32Array;                  // per-tree scale to restore on show
   level: number;                            // LOD level the impostor represents
+  fade: THREE.InstancedBufferAttribute;     // 1 = solid, 0 = gone
 };
 
 type LODEntry = {
@@ -52,6 +55,10 @@ type LODEntry = {
   lodDistances: number[];
   maxDistance: number;
   currentLevel: Uint8Array;   // per planted tree
+  baseY: Float32Array;        // ground height per tree
+  height: Float32Array;       // tree height per tree
+  radius: Float32Array;       // canopy radius per tree
+  fade: Float32Array;         // 1 = solid, 0 = gone
 };
 
 class SpatialHash2D {
@@ -106,6 +113,9 @@ export class TreePlanter {
   #tmpDir = new THREE.Vector3();
   #frameNum = 0;
   #framesSinceLOD = 0;
+  #fadeSettings: TreeFadeSettings = { ...DefaultTreeFadeSettings };
+  /** Trees not fully solid; lets an idle 'off' mode cost nothing. */
+  #fadedCount = 0;
 
   constructor(options: TreePlanterOptions) {
     const { scene, worldSize, groundMeshes } = options;
@@ -383,6 +393,13 @@ export class TreePlanter {
       // Billboard-only = this material has geometry at no other level
       const isBillboardOnly = hasBillboard && lodGeos.filter(Boolean).length === 1;
       const batchMaterial = this.#makeBatchMaterial(material, isBillboardOnly);
+      // The alpha of each tree's batch colour carries its fade. Cancel it out of
+      // the cutout test and dither with it instead.
+      const visibility = varyingProperty('vec4', 'vBatchColor').a;
+      Object.assign(batchMaterial, {
+        opacityNode: materialOpacity.div(max(visibility, 0.001)),
+        maskNode: ditherMask(visibility),
+      });
 
       let maxVerts = 0;
       let maxIndices = 0;
@@ -411,6 +428,8 @@ export class TreePlanter {
       for (let i = 0; i < count; i++) {
         const id = batched.addInstance(lodGeometryIds[firstLevel]);
         batched.setMatrixAt(id, matrices[i]);
+        // Creates the colour texture before the first compile, alpha 1
+        batched.setColorAt(id, new THREE.Vector4(1, 1, 1, 1) as unknown as THREE.Color);
         if (pickedColors.length) {
           batched.setColorAt(id, color.set(pickedColors[i]));
         }
@@ -447,6 +466,18 @@ export class TreePlanter {
       cullRadius = sphere.radius * 1.5; // pad for scale variation across instances
     }
     
+    const size = new THREE.Box3().setFromObject(meshGroup).getSize(new THREE.Vector3());
+    const baseY = new Float32Array(count);
+    const height = new Float32Array(count);
+    const radius = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      const scale = matrices[i].getMaxScaleOnAxis();
+      baseY[i] = matrices[i].elements[13];
+      height[i] = size.y * scale;
+      // The box reaches the widest branch tips, so the canopy is a bit narrower
+      radius[i] = Math.max(size.x, size.z) * 0.4 * scale;
+    }
+
     this.lodEntries.push({
       batches,
       impostor,
@@ -456,6 +487,10 @@ export class TreePlanter {
       maxDistance: treeConfig.maxDistance ?? Infinity,
       lodDistances,
       currentLevel: new Uint8Array(count),
+      baseY,
+      height,
+      radius,
+      fade: new Float32Array(count).fill(1),
     });
 
     return batches.map(b => b.mesh);
@@ -511,6 +546,9 @@ export class TreePlanter {
     const yaw = new THREE.InstancedBufferAttribute(yawArr, 1);
     geo.setAttribute('iPosScale', posScale);
     geo.setAttribute('iYaw', yaw);
+    const fade = new THREE.InstancedBufferAttribute(new Float32Array(count).fill(1), 1);
+    fade.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('iFade', fade);
 
     let colorAttr: THREE.InstancedBufferAttribute | undefined;
     if (pickedColors.length) {
@@ -527,6 +565,7 @@ export class TreePlanter {
     }
 
     const mat = createImpostorMaterial(map, resolved, posScale, yaw, this.qualityLevel, colorAttr, undefined, normalAtlas);
+    Object.assign(mat, { maskNode: ditherMask(varying(attribute<'float'>('iFade', 'float'))) });
 
     const mesh = new THREE.Mesh(geo, mat);
     // In-shader world placement → three.js can't cull this correctly per-mesh
@@ -535,7 +574,7 @@ export class TreePlanter {
     mesh.receiveShadow = false;
     this.treeGroup.add(mesh);
 
-    return { mesh, posScale, realScale, level };
+    return { mesh, posScale, realScale, level, fade };
   }
 
   static loadTree(tree: THREE.Object3D) {
@@ -596,6 +635,66 @@ export class TreePlanter {
     });
 
     return treeGroup;
+  }
+
+  /** Applies the player's choices for trees that block the view. */
+  setFadeSettings(settings: TreeFadeSettings) {
+    this.#fadeSettings = { ...settings };
+  }
+
+  /**
+   * Fades trees between the camera and the ball, and restores the rest. Call
+   * once per frame. Pass no `ball` to bring every tree back, such as in a flyover.
+   */
+  updateFade(camera: THREE.Camera, ball: THREE.Vector3 | undefined, delta: number) {
+    const { treeFadeMode, treeFadeAmount, treeFadeTime, treeFadeWidth, isTreeFadeNearCamera } = this.#fadeSettings;
+    const isActive = treeFadeMode !== 'off' && !!ball;
+    if (!isActive && this.#fadedCount === 0) return;
+
+    const faded = treeFadeMode === 'hide' ? 0 : 1 - treeFadeAmount / 100;
+    // Covers the solid-to-faded range in the chosen time
+    const step = treeFadeTime > 0 ? (delta * Math.max(1 - faded, 0.2)) / treeFadeTime : 1;
+    const eye = camera.position;
+    let fadedCount = 0;
+
+    for (const entry of this.lodEntries) {
+      const { positions, baseY, height, radius, fade, currentLevel } = entry;
+      for (let i = 0; i < fade.length; i++) {
+        let target = 1;
+        if (isActive && currentLevel[i] !== 255) {
+          const x = positions[i * 2];
+          const z = positions[i * 2 + 1];
+          const isBlocking = blocksView(eye, ball, x, z, baseY[i], height[i], radius[i], treeFadeWidth)
+            || (isTreeFadeNearCamera
+              && Math.hypot(x - eye.x, z - eye.z) < radius[i] + treeFadeWidth
+              && eye.y < baseY[i] + height[i] + treeFadeWidth);
+          if (isBlocking) target = faded;
+        }
+
+        const current = fade[i];
+        const next = current < target
+          ? Math.min(target, current + step)
+          : Math.max(target, current - step);
+        if (next < 1) fadedCount++;
+        if (next === current) continue;
+        fade[i] = next;
+        this.#writeFade(entry, i, next);
+      }
+    }
+    this.#fadedCount = fadedCount;
+  }
+
+  #writeFade({ batches, impostor }: LODEntry, index: number, value: number) {
+    const color = new THREE.Vector4();
+    for (const { mesh, instanceIds } of batches) {
+      mesh.getColorAt(instanceIds[index], color as unknown as THREE.Color);
+      color.w = value;
+      mesh.setColorAt(instanceIds[index], color as unknown as THREE.Color);
+    }
+    if (impostor) {
+      impostor.fade.array[index] = value;
+      impostor.fade.needsUpdate = true;
+    }
   }
 
   /** Run LOD/culling assignment immediately (call once before first render). */

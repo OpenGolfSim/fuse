@@ -3,6 +3,7 @@ import { type CameraSettingsValues } from '@/camera';
 import { FlyoverReturnModes } from '@/flyover';
 import { DefaultFlyoverPlayback, FlyoverDirectionChoices, FlyoverFrequencies, type FlyoverPlayback } from '@/flyoverRoutes';
 import { isOneOf } from '@/utils/types';
+import { DefaultTreeFadeSettings, TreeFadeModes, type TreeFadeSettings } from '@/treeFade';
 import { DefaultGimmeDistances } from '@/utils/data';
 
 /** The unit systems the UI can show. */
@@ -12,6 +13,7 @@ export const MeasurementUnitChoices: readonly OpenGolfSim.MeasurementUnits[] = [
 export type GameSettingsValues =
   & CameraSettingsValues
   & FlyoverPlayback
+  & TreeFadeSettings
   & {
     /** Units shown in the UI; physics always stays in SI. */
     units: OpenGolfSim.MeasurementUnits;
@@ -30,6 +32,7 @@ export type GameSettingsValues =
 /** Values limited to a list; a value outside it is ignored. */
 export const SETTING_CHOICES: Partial<Record<keyof GameSettingsValues, readonly string[]>> = {
   units: MeasurementUnitChoices,
+  treeFadeMode: TreeFadeModes,
   flyoverReturn: FlyoverReturnModes,
   flyoverDirection: FlyoverDirectionChoices,
   flyoverFrequency: FlyoverFrequencies,
@@ -57,6 +60,7 @@ export function createDefaultSettings(
     isFlyoverEnabled: false,
     ...DefaultFlyoverPlayback,
     volume: 100,
+    ...DefaultTreeFadeSettings,
     ...given,
   };
 }
@@ -88,6 +92,13 @@ export function toSetupPreferences(
       distance: changes.cameraDistance,
       fov: changes.cameraFov,
       aimSpeed: changes.aimSpeed,
+    },
+    treeFade: {
+      mode: changes.treeFadeMode,
+      amount: changes.treeFadeAmount,
+      time: changes.treeFadeTime,
+      width: changes.treeFadeWidth,
+      isNearCamera: changes.isTreeFadeNearCamera,
     },
     followCamera: {
       height: changes.followHeight,
@@ -123,6 +134,11 @@ export function fromSetupPreferences(setupData: Partial<OpenGolfSim.SetupData> =
     cameraDistance: aimCamera.distance,
     cameraFov: aimCamera.fov,
     aimSpeed: aimCamera.aimSpeed,
+    treeFadeMode: setupData.treeFade?.mode,
+    treeFadeAmount: setupData.treeFade?.amount,
+    treeFadeTime: setupData.treeFade?.time,
+    treeFadeWidth: setupData.treeFade?.width,
+    isTreeFadeNearCamera: setupData.treeFade?.isNearCamera,
     followHeight: followCamera.height,
     followDistance: followCamera.distance,
     followFov: followCamera.fov,

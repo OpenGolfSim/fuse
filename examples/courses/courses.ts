@@ -162,6 +162,7 @@ function setupSettings() {
   gameContext.settings = new UIGameSettings(document.body, {
     settings,
     omit: ['elevation'],
+    hasTrees: !!gameContext.course?.planter,
     flyoverRoutes: gameContext.flyoverRoutes,
     hasFlyoverSetup: isFlyoverDebug,
     hasFlyoverPreview: game.gameMode !== 'minigolf',
@@ -195,6 +196,8 @@ function setupSettings() {
       for (const display of displays) display?.setUnits(units);
     } else if (key === 'stimp' && gameContext.golfBall) {
       gameContext.golfBall.physics.stimpLevel = Number(value);
+    } else if (key.startsWith('treeFade') || key === 'isTreeFadeNearCamera') {
+      gameContext.course?.planter?.setFadeSettings(settings.values);
     } else if (key === 'gimme') {
       // Same array the rules read, so gimme/auto-putt follow immediately.
       game.gimmeDistances[0] = Number(value);
@@ -873,6 +876,13 @@ function animate(animDelta: number) {
           // Hold resolution steady while the camera moves, shots and flyover alike
           gameContext.renderer.adaptiveHold = !!gameContext.golfBall?.isShotActive || !!gameContext.flyover?.isActive;
         }
+        // The flyover and its setup show the hole as built
+        const isTouring = !!gameContext.flyover?.isActive || gameContext.isConfiguringFlyover;
+        gameContext.course?.planter?.updateFade(
+          gameContext.camera,
+          isTouring ? undefined : gameContext.golfBall.object?.position,
+          delta,
+        );
         gameContext.renderer?.render(gameContext.scene, gameContext.camera, gameContext.fog);
       }
     }

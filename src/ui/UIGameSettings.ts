@@ -3,12 +3,14 @@ import { SETTING_CHOICES, type GameSettings, type GameSettingsValues } from '@/s
 import { isOneOf, type NumericKeys } from '@/utils/types';
 import golfIcon from '@phosphor-icons/core/assets/regular/golf.svg?raw';
 import speakerIcon from '@phosphor-icons/core/assets/regular/speaker-high.svg?raw';
+import treeIcon from '@phosphor-icons/core/assets/regular/tree.svg?raw';
 import cameraIcon from '@phosphor-icons/core/assets/regular/camera.svg?raw';
 import videoCameraIcon from '@phosphor-icons/core/assets/regular/video-camera.svg?raw';
 import flyoverIcon from '@phosphor-icons/core/assets/regular/airplane-tilt.svg?raw';
 import { OnOffOptions, toDomId, type UIChoiceOption } from './controlElements';
 import { FlyoverMenuOptions, playerRouteOptions } from './flyoverOptions';
 import { UISettings, type UISettingsEvents, type UISettingsRow } from './UISettings';
+import { TreeFadeMenuOptions } from './treeFadeOptions';
 import { stepFormat } from './UISlider';
 
 type UIGameSettingsOptions = {
@@ -22,6 +24,8 @@ type UIGameSettingsOptions = {
   hasFlyoverSetup?: boolean;
   /** Adds a Preview flyover button that emits `previewFlyover`. Defaults to false. */
   hasFlyoverPreview?: boolean;
+  /** Adds the Trees tab, for games with planted trees. Defaults to false. */
+  hasTrees?: boolean;
 };
 
 type NumericKey = NumericKeys<GameSettingsValues>;
@@ -168,6 +172,17 @@ export class UIGameSettings extends UISettings<UIGameSettingsEvents> {
         rows: group.sliders.map(toRow),
       })),
       { title: 'Flyover Camera', icon: flyoverIcon, rows: flyoverRows },
+      ...(options.hasTrees ? [{
+        title: 'Trees',
+        icon: treeIcon,
+        rows: [
+          choice('treeFadeMode', 'Trees blocking the ball', TreeFadeMenuOptions.mode),
+          toRow(slider('treeFadeAmount', 'See-through', 20, 95, 5, '%')),
+          toRow(slider('treeFadeTime', 'Fade time', 0, 2, 0.1, 's')),
+          toRow(slider('treeFadeWidth', 'Width around the view', 0, 10, 0.5, 'm')),
+          toggle('isTreeFadeNearCamera', 'Also fade near camera'),
+        ],
+      }] : []),
     ];
 
     const rows: UISettingsRow[] = [];
