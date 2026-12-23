@@ -7,6 +7,7 @@ import cameraIcon from '@phosphor-icons/core/assets/regular/camera.svg?raw';
 import videoCameraIcon from '@phosphor-icons/core/assets/regular/video-camera.svg?raw';
 import flyoverIcon from '@phosphor-icons/core/assets/regular/airplane-tilt.svg?raw';
 import { OnOffOptions, toDomId, type UIChoiceOption } from './controlElements';
+import { FollowMenuOptions } from './followOptions';
 import { FlyoverMenuOptions, playerRouteOptions } from './flyoverOptions';
 import { UISettings, type UISettingsEvents, type UISettingsRow } from './UISettings';
 import { stepFormat } from './UISlider';
@@ -117,6 +118,13 @@ export class UIGameSettings extends UISettings<UIGameSettingsEvents> {
     const toggle = (id: keyof GameSettingsValues, label: string): UISettingsRow =>
       ({ kind: 'segments', id, label, options: OnOffOptions, value: values[id] ? 'on' : 'off' });
 
+    const followRows: UISettingsRow[] = [
+      toggle('isFollowDelayBySpeed', 'Shorter delay for slow shots'),
+      toRow(slider('followLookAhead', 'Look ahead of the ball', 0, 30, 1, 'm')),
+      choice('followStop', 'Stops following', FollowMenuOptions.stop),
+      toRow(slider('followHold', 'Hold before reset', 0.5, 10, 0.5, 's')),
+    ];
+
     const flyoverRows: UISettingsRow[] = [];
     if (options.hasFlyoverPreview) flyoverRows.push({ kind: 'button', id: PREVIEW_ROW, text: 'Preview flyover' });
     flyoverRows.push(
@@ -165,7 +173,7 @@ export class UIGameSettings extends UISettings<UIGameSettingsEvents> {
       ...CAMERA_GROUPS.map(group => ({
         title: group.title,
         icon: group.icon,
-        rows: group.sliders.map(toRow),
+        rows: [...group.sliders.map(toRow), ...(group.title === 'Follow Camera' ? followRows : [])],
       })),
       { title: 'Flyover Camera', icon: flyoverIcon, rows: flyoverRows },
     ];

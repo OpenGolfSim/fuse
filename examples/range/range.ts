@@ -511,6 +511,7 @@ function setupSettings() {
   const apply = <K extends keyof GameSettingsValues>(key: K, value: GameSettingsValues[K]) => {
     if (camera.isSettingKey(key)) {
       camera.applySettings({ [key]: value });
+      gameContext.golfBall?.setHoldTime(camera.followHold * 1000);
       camera.setPositions(gameContext.startPoint, gameContext.aimPoint);
       return;
     }
@@ -580,7 +581,9 @@ function animate(animDelta: number) {
   
   if (gameContext.scene && gameContext.golfBall) {
     if (gameContext.golfBall.isShotActive && gameContext.golfBall.object) {
-      gameContext.camera?.track(delta, gameContext.startPoint, gameContext.golfBall.object.position);
+      gameContext.camera?.track(
+        delta, gameContext.startPoint, gameContext.golfBall.object.position, gameContext.golfBall.hasTouchedDown,
+      );
     } else {
       const aimChanged = gameContext.camera?.update(
         delta,

@@ -1,5 +1,5 @@
 import EventEmitter from 'eventemitter3';
-import { type CameraSettingsValues } from '@/camera';
+import { FollowStops, type CameraSettingsValues } from '@/camera';
 import { FlyoverReturnModes } from '@/flyover';
 import { DefaultFlyoverPlayback, FlyoverDirectionChoices, FlyoverFrequencies, type FlyoverPlayback } from '@/flyoverRoutes';
 import { isOneOf } from '@/utils/types';
@@ -31,6 +31,7 @@ export type GameSettingsValues =
 export const SETTING_CHOICES: Partial<Record<keyof GameSettingsValues, readonly string[]>> = {
   units: MeasurementUnitChoices,
   flyoverReturn: FlyoverReturnModes,
+  followStop: FollowStops,
   flyoverDirection: FlyoverDirectionChoices,
   flyoverFrequency: FlyoverFrequencies,
 };
@@ -95,6 +96,10 @@ export function toSetupPreferences(
       fov: changes.followFov,
       delay: changes.followDelay,
       smoothing: changes.followSmoothing,
+      isDelayBySpeed: changes.isFollowDelayBySpeed,
+      lookAhead: changes.followLookAhead,
+      stop: changes.followStop,
+      hold: changes.followHold,
     },
     flyover: {
       route,
@@ -127,6 +132,10 @@ export function fromSetupPreferences(setupData: Partial<OpenGolfSim.SetupData> =
     followDistance: followCamera.distance,
     followFov: followCamera.fov,
     followDelay: followCamera.delay,
+    isFollowDelayBySpeed: followCamera.isDelayBySpeed,
+    followLookAhead: followCamera.lookAhead,
+    followStop: followCamera.stop,
+    followHold: followCamera.hold,
     followSmoothing: followCamera.smoothing,
     flyoverSpeed: flyover.speed,
     flyoverReturn: flyover.returnMode,

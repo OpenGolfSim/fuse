@@ -98,6 +98,14 @@ declare global {
         delay?: number;
         /** How tightly the camera chases the ball; lower is floatier */
         smoothing?: number;
+        /** Shorten the delay for slower shots */
+        isDelayBySpeed?: boolean;
+        /** How far ahead of the ball the camera looks in meters */
+        lookAhead?: number;
+        /** When the camera stops moving with the ball */
+        stop?: 'landing' | 'rest';
+        /** Seconds the view stays on a finished shot */
+        hold?: number;
       };
       /** Hole flyover playback */
       flyover?: {

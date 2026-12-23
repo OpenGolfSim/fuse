@@ -12,6 +12,7 @@ export * from '@/ui/UIHoleScoreToast';
 export * from '@/ui/UIViewToggle';
 export * from '@/ui/controlElements';
 export * from '@/ui/flyoverOptions';
+export * from '@/ui/followOptions';
 export * from '@/ui/UISlider';
 export * from '@/ui/UISegmentedControl';
 export * from '@/ui/UISelect';
