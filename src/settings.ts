@@ -2,33 +2,43 @@ import EventEmitter from 'eventemitter3';
 import { type CameraSettingsValues } from '@/camera';
 import { FlyoverReturnModes } from '@/flyover';
 import { DefaultFlyoverPlayback, FlyoverDirectionChoices, FlyoverFrequencies, type FlyoverPlayback } from '@/flyoverRoutes';
+import { DefaultFlightViewSettings, FlightViewCameras, FlightViewSizes, type FlightViewSettings } from '@/flightView';
 import { isOneOf } from '@/utils/types';
+import { DefaultTreeFadeSettings, TreeFadeModes, type TreeFadeSettings } from '@/treeFade';
 import { DefaultGimmeDistances } from '@/utils/data';
 
 /** The unit systems the UI can show. */
 export const MeasurementUnitChoices: readonly OpenGolfSim.MeasurementUnits[] = ['metric', 'imperial'];
 
 /** Every player-adjustable value. Units are noted per field; SI unless stated. */
-export type GameSettingsValues = CameraSettingsValues & FlyoverPlayback & {
-  /** Units shown in the UI; physics always stays in SI. */
-  units: OpenGolfSim.MeasurementUnits;
-  /** Green speed as a stimp reading in feet. */
-  stimp: number;
-  /** Radius around the cup in metres inside which a putt is conceded. */
-  gimme: number;
-  /** Altitude in metres; thinner air carries the ball further. */
-  elevation: number;
-  /** Auto-play: flies the hole preview when a hole starts. When off, a player can still play it on request. */
-  isFlyoverEnabled: boolean;
-  /** Master sound volume in percent. */
-  volume: number;
-};
+export type GameSettingsValues =
+  & CameraSettingsValues
+  & FlyoverPlayback
+  & TreeFadeSettings
+  & FlightViewSettings
+  & {
+    /** Units shown in the UI; physics always stays in SI. */
+    units: OpenGolfSim.MeasurementUnits;
+    /** Green speed as a stimp reading in feet. */
+    stimp: number;
+    /** Radius around the cup in metres inside which a putt is conceded. */
+    gimme: number;
+    /** Altitude in metres; thinner air carries the ball further. */
+    elevation: number;
+    /** Auto-play: flies the hole preview when a hole starts. When off, a player can still play it on request. */
+    isFlyoverEnabled: boolean;
+    /** Master sound volume in percent. */
+    volume: number;
+  };
 
-/** Values limited to a list; a saved value outside it is ignored. */
-const SETTING_CHOICES: Partial<Record<keyof GameSettingsValues, readonly string[]>> = {
+/** Values limited to a list; a value outside it is ignored. */
+export const SETTING_CHOICES: Partial<Record<keyof GameSettingsValues, readonly string[]>> = {
   units: MeasurementUnitChoices,
+  treeFadeMode: TreeFadeModes,
   flyoverReturn: FlyoverReturnModes,
   flyoverDirection: FlyoverDirectionChoices,
+  flightViewCamera: FlightViewCameras,
+  flightViewSize: FlightViewSizes,
   flyoverFrequency: FlyoverFrequencies,
 };
 
@@ -47,6 +57,7 @@ export function createDefaultSettings(
     ...camera,
     // The camera starts at the player's saved offset, so it can't serve as the default
     cameraOffset: 0,
+    ...DefaultFlightViewSettings,
     units: 'metric',
     stimp: 8,
     gimme: 2,
@@ -54,6 +65,7 @@ export function createDefaultSettings(
     isFlyoverEnabled: false,
     ...DefaultFlyoverPlayback,
     volume: 100,
+    ...DefaultTreeFadeSettings,
     ...given,
   };
 }
@@ -86,12 +98,27 @@ export function toSetupPreferences(
       fov: changes.cameraFov,
       aimSpeed: changes.aimSpeed,
     },
+    treeFade: {
+      mode: changes.treeFadeMode,
+      amount: changes.treeFadeAmount,
+      time: changes.treeFadeTime,
+      width: changes.treeFadeWidth,
+      isNearCamera: changes.isTreeFadeNearCamera,
+    },
     followCamera: {
       height: changes.followHeight,
       distance: changes.followDistance,
       fov: changes.followFov,
       delay: changes.followDelay,
       smoothing: changes.followSmoothing,
+    },
+    flightView: {
+      isEnabled: changes.isFlightViewEnabled,
+      camera: changes.flightViewCamera,
+      size: changes.flightViewSize,
+      fps: changes.flightViewFps,
+      isShowingTrees: changes.isFlightViewTrees,
+      isFadingTrees: changes.isFlightViewOcclusion,
     },
     flyover: {
       route,
@@ -120,11 +147,22 @@ export function fromSetupPreferences(setupData: Partial<OpenGolfSim.SetupData> =
     cameraDistance: aimCamera.distance,
     cameraFov: aimCamera.fov,
     aimSpeed: aimCamera.aimSpeed,
+    treeFadeMode: setupData.treeFade?.mode,
+    treeFadeAmount: setupData.treeFade?.amount,
+    treeFadeTime: setupData.treeFade?.time,
+    treeFadeWidth: setupData.treeFade?.width,
+    isTreeFadeNearCamera: setupData.treeFade?.isNearCamera,
     followHeight: followCamera.height,
     followDistance: followCamera.distance,
     followFov: followCamera.fov,
     followDelay: followCamera.delay,
     followSmoothing: followCamera.smoothing,
+    isFlightViewEnabled: setupData.flightView?.isEnabled,
+    flightViewCamera: setupData.flightView?.camera,
+    flightViewSize: setupData.flightView?.size,
+    flightViewFps: setupData.flightView?.fps,
+    isFlightViewTrees: setupData.flightView?.isShowingTrees,
+    isFlightViewOcclusion: setupData.flightView?.isFadingTrees,
     flyoverSpeed: flyover.speed,
     flyoverReturn: flyover.returnMode,
     flyoverDirection: flyover.direction,

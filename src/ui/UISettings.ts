@@ -108,6 +108,7 @@ type SettingsValue = string | number;
 
 let settingsId = 0;
 
+/** Events the settings panel emits. */
 export interface UISettingsEvents {
   /** Fires on every user edit so changes can be applied live. */
   change: (id: string, value: SettingsValue) => void;
@@ -146,11 +147,15 @@ export class UISettings<Events extends UISettingsEvents = UISettingsEvents> exte
   rows: UISettingsRow[];
   /** True while the panel is showing. */
   isOpen = false;
+  /** True while open but taken off screen by `suspend()`. */
+  isSuspended = false;
 
   #values = new Map<string, SettingsValue>();
   #initial = new Map<string, SettingsValue>();
   #controls = new Map<string, UISlider | UISegmentedControl | UISelect>();
+  #rowElements = new Map<string, HTMLElement>();
   #lastFocused: Element | null = null;
+  #suspendedFocus: Element | null = null;
   #handleKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Escape' && this.isOpen) {
       event.preventDefault();
@@ -197,7 +202,9 @@ export class UISettings<Events extends UISettingsEvents = UISettingsEvents> exte
         this.#values.set(row.id, row.value);
         this.#initial.set(row.id, row.value);
       }
-      pane.append(this.#buildRow(row));
+      const element = this.#buildRow(row);
+      this.#rowElements.set(row.id, element);
+      pane.append(element);
     }
 
     // Pinned under the scrolling rows, bottom right: reset, cancel, then confirm
@@ -242,6 +249,29 @@ export class UISettings<Events extends UISettingsEvents = UISettingsEvents> exte
     this.#base.emit('close');
   }
 
+  /**
+   * Takes the panel off screen while something behind it is shown, without
+   * closing it: Cancel still reverts to the values at open time.
+   */
+  suspend() {
+    if (!this.isOpen || this.isSuspended) return;
+    this.isSuspended = true;
+    this.#suspendedFocus = document.activeElement;
+    if (this.#suspendedFocus instanceof HTMLElement) this.#suspendedFocus.blur();
+    this.element.classList.remove(controls.overlayOpen);
+    document.removeEventListener('keydown', this.#handleKeyDown);
+  }
+
+  /** Brings a suspended panel back, on the same tab. */
+  resume() {
+    if (!this.isSuspended) return;
+    this.isSuspended = false;
+    this.element.classList.add(controls.overlayOpen);
+    document.addEventListener('keydown', this.#handleKeyDown);
+    if (this.#suspendedFocus instanceof HTMLElement) this.#suspendedFocus.focus();
+    this.#suspendedFocus = null;
+  }
+
   /** Reverts every row to its value at open time, emitting change for each. */
   cancel() {
     for (const row of this.rows) {
@@ -252,6 +282,14 @@ export class UISettings<Events extends UISettingsEvents = UISettingsEvents> exte
     }
     this.#base.emit('cancel');
     this.close();
+  }
+
+  /** Shows or hides rows, e.g. options that only matter while another is on. */
+  setRowsVisible(ids: readonly string[], isVisible: boolean) {
+    for (const id of ids) {
+      const element = this.#rowElements.get(id);
+      if (element) element.hidden = !isVisible;
+    }
   }
 
   /** Updates controls from outside without emitting (e.g. a keyboard club change). */

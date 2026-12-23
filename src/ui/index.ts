@@ -15,6 +15,8 @@ export * from '@/ui/flyoverOptions';
 export * from '@/ui/UISlider';
 export * from '@/ui/UISegmentedControl';
 export * from '@/ui/UISelect';
+export * from '@/ui/flightViewOptions';
+export * from '@/ui/UIFlightView';
 export * from '@/ui/UITabs';
 export * from '@/ui/UISettings';
 export * from '@/ui/UIGameSettings';
