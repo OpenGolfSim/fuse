@@ -1,3 +1,9 @@
+/** A display that can change measurement units while it is on screen. */
+export interface UnitsAware {
+  /** Switches units in place and repaints what is showing. */
+  setUnits(units: OpenGolfSim.MeasurementUnits): void;
+}
+
 export class UnitConversions {
   static yardsToMeters(yards: number) {
     return yards * 0.9144;

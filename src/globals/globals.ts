@@ -70,6 +70,49 @@ declare global {
       gimmeDistances?: number[];
       backend: 'webgl' | 'webgpu';
       showLaunchStatus?: boolean;
+
+      /** Master sound volume in percent (0-100) */
+      volume?: number;
+      /** Play the hole flyover automatically when a hole starts */
+      isFlyoverEnabled?: boolean;
+      /** Camera while aiming */
+      aimCamera?: {
+        /** Height above the ball in meters */
+        height?: number;
+        /** Closest the camera may sit behind the ball in meters */
+        distance?: number;
+        /** Vertical field of view in degrees */
+        fov?: number;
+        /** Aim adjustment speed in degrees per second */
+        aimSpeed?: number;
+      };
+      /** Camera while following a shot */
+      followCamera?: {
+        /** Height above the ball in meters */
+        height?: number;
+        /** Distance behind the ball in meters */
+        distance?: number;
+        /** Vertical field of view in degrees */
+        fov?: number;
+        /** Seconds after launch before the camera follows the ball */
+        delay?: number;
+        /** How tightly the camera chases the ball; lower is floatier */
+        smoothing?: number;
+      };
+      /** Hole flyover playback */
+      flyover?: {
+        /** Route id (e.g. 'classic'), or 'random' */
+        route?: string;
+        /** Multiplier on the route's own speed */
+        speed?: number;
+        /** How the camera returns to the tee */
+        returnMode?: 'blend' | 'fade';
+        /** Which way the camera travels; 'route' keeps the route's own direction */
+        direction?: 'route' | 'forward' | 'reverse' | 'roundTrip';
+        /** Which holes auto-play: every hole, first visit only, or par 4s and 5s */
+        frequency?: 'every' | 'first' | 'long';
+      };
+
     }
 
     type GameData = {

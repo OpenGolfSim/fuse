@@ -13,6 +13,8 @@ interface CourseKeyboardControlEvents {
   fullscreen: () => void;
   aim: (aimKeys: AimKeys) => void;
   map: () => void;
+  /** The player or host asked to see the hole flyover now (P key). */
+  flyoverPreview: () => void;
 }
 
 const MODIFIER_KEYS = new Set(['Meta', 'Control', 'Alt', 'Shift']);
@@ -96,6 +98,8 @@ export class CourseKeyboardControls extends EventEmitter<CourseKeyboardControlEv
         if (state === 'press' || state === 'down') this.emit('scorecard');
       } else if (key.ogs_code === OGSKeyCommands.ToggleMap) {
         if (state === 'press' || state === 'down') this.emit('map');
+      } else if (key.ogs_code === OGSKeyCommands.FlyoverPreview) {
+        if (state === 'press' || state === 'down') this.emit('flyoverPreview');
       }
 
     });
@@ -150,6 +154,10 @@ export class CourseKeyboardControls extends EventEmitter<CourseKeyboardControlEv
           break;
         case 'KeyR':
           this.emit('rehit');
+          handled = true;
+          break;
+        case 'KeyP':
+          if (!event.repeat) this.emit('flyoverPreview');
           handled = true;
           break;
         case 'KeyF':

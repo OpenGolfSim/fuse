@@ -1,6 +1,8 @@
 export class AudioPlayer {
   private ctx: AudioContext;
   private buffers = new Map<string, AudioBuffer>();
+  /** Master volume from 0 (silent) to 1, applied on top of each clip's own volume. */
+  masterVolume = 1;
 
   constructor() {
     // webkitAudioContext fallback only matters for iOS < 14.5, but it's cheap
@@ -57,7 +59,7 @@ export class AudioPlayer {
     source.playbackRate.value = playbackRate;
 
     const gain = this.ctx.createGain();
-    gain.gain.value = volume;
+    gain.gain.value = volume * this.masterVolume;
 
     source.connect(gain);
     gain.connect(this.ctx.destination);

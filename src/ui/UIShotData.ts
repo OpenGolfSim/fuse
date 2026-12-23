@@ -1,6 +1,6 @@
 import Sortable from 'sortablejs';
 import styles from '@/css/ui.module.css';
-import { UnitConversions } from '@/utils/units';
+import { UnitConversions, type UnitsAware } from '@/utils/units';
 import { ClubEstimate } from '@/physics/estimator';
 
 type ShotDataGridOptionId = keyof OpenGolfSim.Shot | keyof OpenGolfSim.ShotResult | keyof ClubEstimate;
@@ -23,15 +23,16 @@ export type UIShotDataOptions = {
   };
 }
 
-export class UIShotData {
+export class UIShotData implements UnitsAware {
   element: Element;
   wrapper: HTMLElement;
   gridOptions: ShotDataGridOption[];
   units: OpenGolfSim.SetupData['units'];
   #sortable?: Sortable;
-  #speedUnit: string;
-  #distanceUnit: string;
-  #heightUnit: string;
+  #speedUnit!: string;
+  #distanceUnit!: string;
+  #heightUnit!: string;
+  #lastData: Partial<OpenGolfSim.Shot & OpenGolfSim.ShotResult & ClubEstimate> = {};
 
   constructor(element: string | Element, options: UIShotDataOptions = {}) {
     if (typeof element === 'string') {
@@ -49,9 +50,7 @@ export class UIShotData {
 
     this.units = options.units ?? 'metric';
 
-    this.#speedUnit = this.units === 'imperial' ? 'MPH' : 'm/s';
-    this.#distanceUnit = this.units === 'imperial' ? 'YD' : 'm';
-    this.#heightUnit = this.units === 'imperial' ? 'FT' : 'm';
+    this.#setUnitNames();
 
     const unitConvert = (val: number) => {
       if (this.units === 'imperial' && val > 0 && val < 5) {
@@ -162,7 +161,35 @@ export class UIShotData {
     this.#updateGrid(shotResult);
   }
 
+  /** Switches units in place and re-renders the last values. */
+  setUnits(units: OpenGolfSim.MeasurementUnits) {
+    if (!units || units === this.units) return;
+    this.units = units;
+    this.#setUnitNames();
+
+    for (const option of this.gridOptions) {
+      if (option.id === 'ballSpeed') option.units = this.#speedUnit;
+      if (option.id === 'apex') option.units = this.#heightUnit;
+      if (option.id === 'lateral') option.units = this.#distanceUnit;
+
+      // Refresh the label even for fields with no reading yet.
+      const label = option._element?.querySelector('.grid-unit');
+      if (label) {
+        label.textContent = typeof option.units === 'function' ? option.units(0) : option.units;
+      }
+    }
+
+    this.#updateGrid(this.#lastData);
+  }
+
+  #setUnitNames() {
+    this.#speedUnit = this.units === 'imperial' ? 'MPH' : 'm/s';
+    this.#distanceUnit = this.units === 'imperial' ? 'YD' : 'm';
+    this.#heightUnit = this.units === 'imperial' ? 'FT' : 'm';
+  }
+
   #updateGrid(data: Partial<OpenGolfSim.Shot & OpenGolfSim.ShotResult & ClubEstimate>) {
+    this.#lastData = { ...this.#lastData, ...data };
     this.gridOptions.forEach(option => {
       if (option._element) {
         let rawValue = data[option.id];
