@@ -2,6 +2,7 @@ import EventEmitter from 'eventemitter3';
 import { type CameraSettingsValues } from '@/camera';
 import { FlyoverReturnModes } from '@/flyover';
 import { DefaultFlyoverPlayback, FlyoverDirectionChoices, FlyoverFrequencies, type FlyoverPlayback } from '@/flyoverRoutes';
+import { DefaultFlightViewSettings, FlightViewCameras, FlightViewSizes, type FlightViewSettings } from '@/flightView';
 import { isOneOf } from '@/utils/types';
 import { DefaultTreeFadeSettings, TreeFadeModes, type TreeFadeSettings } from '@/treeFade';
 import { DefaultGimmeDistances } from '@/utils/data';
@@ -14,6 +15,7 @@ export type GameSettingsValues =
   & CameraSettingsValues
   & FlyoverPlayback
   & TreeFadeSettings
+  & FlightViewSettings
   & {
     /** Units shown in the UI; physics always stays in SI. */
     units: OpenGolfSim.MeasurementUnits;
@@ -35,6 +37,8 @@ export const SETTING_CHOICES: Partial<Record<keyof GameSettingsValues, readonly 
   treeFadeMode: TreeFadeModes,
   flyoverReturn: FlyoverReturnModes,
   flyoverDirection: FlyoverDirectionChoices,
+  flightViewCamera: FlightViewCameras,
+  flightViewSize: FlightViewSizes,
   flyoverFrequency: FlyoverFrequencies,
 };
 
@@ -53,6 +57,7 @@ export function createDefaultSettings(
     ...camera,
     // The camera starts at the player's saved offset, so it can't serve as the default
     cameraOffset: 0,
+    ...DefaultFlightViewSettings,
     units: 'metric',
     stimp: 8,
     gimme: 2,
@@ -107,6 +112,14 @@ export function toSetupPreferences(
       delay: changes.followDelay,
       smoothing: changes.followSmoothing,
     },
+    flightView: {
+      isEnabled: changes.isFlightViewEnabled,
+      camera: changes.flightViewCamera,
+      size: changes.flightViewSize,
+      fps: changes.flightViewFps,
+      isShowingTrees: changes.isFlightViewTrees,
+      isFadingTrees: changes.isFlightViewOcclusion,
+    },
     flyover: {
       route,
       speed: changes.flyoverSpeed,
@@ -144,6 +157,12 @@ export function fromSetupPreferences(setupData: Partial<OpenGolfSim.SetupData> =
     followFov: followCamera.fov,
     followDelay: followCamera.delay,
     followSmoothing: followCamera.smoothing,
+    isFlightViewEnabled: setupData.flightView?.isEnabled,
+    flightViewCamera: setupData.flightView?.camera,
+    flightViewSize: setupData.flightView?.size,
+    flightViewFps: setupData.flightView?.fps,
+    isFlightViewTrees: setupData.flightView?.isShowingTrees,
+    isFlightViewOcclusion: setupData.flightView?.isFadingTrees,
     flyoverSpeed: flyover.speed,
     flyoverReturn: flyover.returnMode,
     flyoverDirection: flyover.direction,

@@ -40,6 +40,11 @@
   --tab-icon-size: 22px;
 }
 
+/* A hidden row stays hidden, whatever display its class sets. */
+.panel [hidden] {
+  display: none;
+}
+
 /* Overlay ------------------------------------------------------------------- */
 
 /* Modal backdrop that centres one panel. Add .overlayOpen to show it. */

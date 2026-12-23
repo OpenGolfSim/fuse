@@ -684,6 +684,36 @@ export class TreePlanter {
     this.#fadedCount = fadedCount;
   }
 
+  /**
+   * Draws a second view with its own blocking trees faded, then puts the main
+   * view's fading back. With `isOccluding` off, every tree is drawn solid.
+   */
+  withViewFade(camera: THREE.Camera, ball: THREE.Vector3, isOccluding: boolean, draw: () => void) {
+    const { treeFadeMode, treeFadeAmount, treeFadeWidth } = this.#fadeSettings;
+    const faded = treeFadeMode === 'hide' ? 0 : 1 - treeFadeAmount / 100;
+    const changed: { entry: LODEntry, index: number }[] = [];
+
+    for (const entry of this.lodEntries) {
+      const { positions, baseY, height, radius, fade, currentLevel } = entry;
+      for (let i = 0; i < fade.length; i++) {
+        if (currentLevel[i] === 255) continue;
+        const isBlocking = isOccluding && blocksView(
+          camera.position, ball, positions[i * 2], positions[i * 2 + 1], baseY[i], height[i], radius[i], treeFadeWidth,
+        );
+        const target = isBlocking ? faded : 1;
+        if (target === fade[i]) continue;
+        this.#writeFade(entry, i, target);
+        changed.push({ entry, index: i });
+      }
+    }
+
+    try {
+      draw();
+    } finally {
+      for (const { entry, index } of changed) this.#writeFade(entry, index, entry.fade[index]);
+    }
+  }
+
   #writeFade({ batches, impostor }: LODEntry, index: number, value: number) {
     const color = new THREE.Vector4();
     for (const { mesh, instanceIds } of batches) {

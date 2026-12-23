@@ -11,6 +11,7 @@ export * from '@/flyoverRoutes';
 export * from '@/settings';
 export * from '@/trees';
 export * from '@/treeFade';
+export * from '@/flightView';
 export * from '@/lights';
 export * from '@/sky';
 export * from '@/renderer';

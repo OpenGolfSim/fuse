@@ -111,6 +111,17 @@ declare global {
         /** How tightly the camera chases the ball; lower is floatier */
         smoothing?: number;
       };
+      /** Small window with a second view of the shot */
+      flightView?: {
+        isEnabled?: boolean;
+        camera?: 'tee' | 'midpoint' | 'landing' | 'side';
+        size?: 'small' | 'medium' | 'large';
+        /** Most redraws per second */
+        fps?: number;
+        isShowingTrees?: boolean;
+        /** Fade trees that block this view of the ball */
+        isFadingTrees?: boolean;
+      };
       /** Hole flyover playback */
       flyover?: {
         /** Route id (e.g. 'classic'), or 'random' */

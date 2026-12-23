@@ -1107,3 +1107,97 @@
   left: 50%;
   transform: translateX(-50%);
 }
+
+/* Flight view window: a second camera in a corner until the player moves it */
+.flightView {
+  position: fixed;
+  right: var(--grid-size);
+  bottom: var(--grid-size);
+  z-index: var(--layer-floating-panel);
+  width: var(--flight-view-width);
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+  border-radius: var(--panel-radius);
+  background: var(--bg-color-solid);
+  box-shadow: var(--panel-shadow);
+}
+
+.flightView[hidden] {
+  display: none;
+}
+
+.flightView[data-size='small'] {
+  width: var(--flight-view-width-small);
+}
+
+.flightView[data-size='large'] {
+  width: var(--flight-view-width-large);
+}
+
+.flightViewCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.flightViewMove {
+  right: var(--base-padding);
+  top: var(--base-padding);
+  cursor: grab;
+}
+
+.flightViewEye {
+  left: var(--base-padding);
+  top: var(--base-padding);
+}
+
+/* Beside the eye */
+.flightViewTrees {
+  left: calc(var(--base-padding) * 2 + var(--control-height));
+  top: var(--base-padding);
+}
+
+.flightViewResize {
+  right: var(--base-padding);
+  bottom: var(--base-padding);
+  cursor: nwse-resize;
+}
+
+.flightViewResize svg {
+  /* The arrows point to the corner being dragged */
+  transform: rotate(90deg);
+}
+
+.flightViewMove,
+.flightViewEye,
+.flightViewTrees,
+.flightViewResize {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height);
+  min-width: 0;
+  padding: var(--base-padding);
+  /* Dragging it must not scroll the page on touch screens */
+  touch-action: none;
+}
+
+.flightViewEye[hidden],
+.flightViewTrees[hidden] {
+  display: none;
+}
+
+.flightViewMove svg,
+.flightViewEye svg,
+.flightViewTrees svg,
+.flightViewResize svg {
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}
+
+.flightViewMove:active {
+  cursor: grabbing;
+}

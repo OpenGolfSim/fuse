@@ -52,6 +52,14 @@ export const GROUP_TERRAIN = 0x0001;
 export const GROUP_BALL    = 0x0002;
 export const GROUP_OBJECT  = 0x0004; // trees, walls, etc.
 
+/** Where a shot is expected to peak and first land, in world space. */
+export type FlightPrediction = {
+  apex: THREE.Vector3;
+  landing: THREE.Vector3;
+  /** Seconds in the air. */
+  duration: number;
+};
+
 export class BallPhysics extends EventEmitter<BallPhysicsEvents> {
   mesh: THREE.Object3D;
   ballRadius: number;
@@ -268,7 +276,8 @@ export class BallPhysics extends EventEmitter<BallPhysicsEvents> {
     this.groundedFrames = 0;
   }
 
-  launchShot(shot: OpenGolfSim.Shot, isPutt = false) {
+  /** Shot values converted to m/s and held inside the ranges the physics accepts. */
+  #clampShot(shot: OpenGolfSim.Shot, isPutt: boolean) {
     const ballSpeed = UnitConversions.milesPerHourToMetersPerSecond(shot.ballSpeed);
     
     // clamp spin between 0 and 13,000 RPM
@@ -281,6 +290,43 @@ export class BallPhysics extends EventEmitter<BallPhysicsEvents> {
     // clamp VLA between 0/1 and +50
     const vlaMin = isPutt ? 0 : 1;
     const vla = THREE.MathUtils.clamp(shot.verticalLaunchAngle, vlaMin, 50);
+
+    return { ballSpeed, spinSpeed, spinAxis, hla, vla };
+  }
+
+  /**
+   * Flies a shot through the air model without touching the ball in play, to
+   * where it first meets the ground. Run it with the mesh still facing the aim.
+   * Bounce and roll are not included.
+   */
+  predictFlight(shot: OpenGolfSim.Shot, origin: THREE.Vector3): FlightPrediction {
+    const { ballSpeed, spinSpeed, spinAxis, hla, vla } = this.#clampShot(shot, false);
+    const saved = {
+      magnusCoeff: this.magnusCoeff,
+      dragCoeff: this.dragCoeff,
+      spinDecayRate: this.spinDecayRate,
+      sideSpinDecayRate: this.sideSpinDecayRate,
+    };
+    const { velocity, spin } = this.#launchVectors(ballSpeed, vla, hla, spinSpeed, spinAxis);
+    Object.assign(this, this.#coefficients(ballSpeed));
+
+    const pos = origin.clone();
+    const apex = origin.clone();
+    const dt = 1 / 60;
+    let time = 0;
+    // 15 s is longer than any real flight; it guards against a ball over a hole in the terrain
+    while (time < 15) {
+      this.#airStep(pos, velocity, spin, dt);
+      time += dt;
+      if (pos.y > apex.y) apex.copy(pos);
+      if (velocity.y < 0 && pos.y <= this.getTerrainHeight(pos.x, pos.z) + this.ballRadius) break;
+    }
+    Object.assign(this, saved);
+    return { apex, landing: pos, duration: time };
+  }
+
+  launchShot(shot: OpenGolfSim.Shot, isPutt = false) {
+    const { ballSpeed, spinSpeed, spinAxis, hla, vla } = this.#clampShot(shot, isPutt);
 
     // Reset state
     this.hasBeenAirborne = false;
@@ -333,44 +379,49 @@ export class BallPhysics extends EventEmitter<BallPhysicsEvents> {
     this.sideSpinDecayRate = coeffs.sideSpinDecayRate;
   }
 
-  _launchFull(speed: number, vla: number, hla: number = 0, spinRPM: number = 0, spinAxisDeg: number = 0) {
+  /** Starting velocity and spin of a full shot, relative to where the ball faces. */
+  #launchVectors(speed: number, vla: number, hla: number, spinRPM: number, spinAxisDeg: number) {
     // Velocity
     const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(this.mesh.quaternion);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.mesh.quaternion);
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.mesh.quaternion);
 
-    const dir = forward.clone();
-    dir.applyQuaternion(
+    const velocity = forward.clone();
+    velocity.applyQuaternion(
       new THREE.Quaternion().setFromAxisAngle(up, THREE.MathUtils.degToRad(-hla))
     );
-    dir.applyQuaternion(
+    velocity.applyQuaternion(
       new THREE.Quaternion().setFromAxisAngle(right, THREE.MathUtils.degToRad(-vla))
     );
-    dir.normalize().multiplyScalar(speed);
-
-    this.#velocity.copy(dir);
+    velocity.normalize().multiplyScalar(speed);
 
     // Spin
     const spinRad = spinRPM * 2 * Math.PI / 60;
     const axisRad = THREE.MathUtils.degToRad(spinAxisDeg * -1);
     const localLeft = right.clone().multiplyScalar(-1);
 
-    const spinVec = new THREE.Vector3()
+    const spin = new THREE.Vector3()
       .addScaledVector(localLeft, Math.cos(axisRad))
       .addScaledVector(up, Math.sin(axisRad))
       .multiplyScalar(spinRad);
 
-    this.#angularVel.copy(spinVec);
-    this.#surfaceSpin.copy(spinVec);
+    return { velocity, spin };
+  }
+
+  /** Aerodynamic coefficients for a launch speed. */
+  #coefficients(speed: number) {
+    const { magnusCoeff, dragCoeff, spinDecayRate, sideSpinDecayRate } = this.interpolateBySpeed(speed);
+    return { magnusCoeff, dragCoeff, spinDecayRate, sideSpinDecayRate };
+  }
+
+  _launchFull(speed: number, vla: number, hla: number = 0, spinRPM: number = 0, spinAxisDeg: number = 0) {
+    const { velocity, spin } = this.#launchVectors(speed, vla, hla, spinRPM, spinAxisDeg);
+    this.#velocity.copy(velocity);
+    this.#angularVel.copy(spin);
+    this.#surfaceSpin.copy(spin);
     this.#position.copy(this.mesh.position);
 
-
-    // Set coefficients
-    const coeffs = this.interpolateBySpeed(speed);
-    this.magnusCoeff = coeffs.magnusCoeff;
-    this.dragCoeff = coeffs.dragCoeff;
-    this.spinDecayRate = coeffs.spinDecayRate;
-    this.sideSpinDecayRate = coeffs.sideSpinDecayRate;
+    Object.assign(this, this.#coefficients(speed));
   }
 
 
@@ -379,11 +430,8 @@ export class BallPhysics extends EventEmitter<BallPhysicsEvents> {
     this.emit('landed', vMag);    
   }
 
-  _updateAirPhysics(dt: number) {
-    const pos = this.#position;
-    const vel = this.#velocity;
-    const spin = this.#angularVel;
-
+  /** One step of drag, lift, gravity and spin decay, applied to the vectors given. */
+  #airStep(pos: THREE.Vector3, vel: THREE.Vector3, spin: THREE.Vector3, dt: number) {
     const vMag = vel.length();
 
     // Drag
@@ -415,6 +463,13 @@ export class BallPhysics extends EventEmitter<BallPhysicsEvents> {
     const newZ = pos.z + vel.z * dt;
 
     pos.set(newX, newY, newZ);
+  }
+
+  _updateAirPhysics(dt: number) {
+    const pos = this.#position;
+    const vel = this.#velocity;
+    this.#airStep(pos, vel, this.#angularVel, dt);
+    const { x: newX, y: newY, z: newZ } = pos;
 
     // Track airborne frames
     this.shotFrames++;

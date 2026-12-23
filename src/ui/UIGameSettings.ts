@@ -2,6 +2,7 @@ import { type FlyoverRoutes } from '@/flyoverRoutes';
 import { SETTING_CHOICES, type GameSettings, type GameSettingsValues } from '@/settings';
 import { isOneOf, type NumericKeys } from '@/utils/types';
 import golfIcon from '@phosphor-icons/core/assets/regular/golf.svg?raw';
+import graphicsIcon from '@phosphor-icons/core/assets/regular/monitor.svg?raw';
 import speakerIcon from '@phosphor-icons/core/assets/regular/speaker-high.svg?raw';
 import treeIcon from '@phosphor-icons/core/assets/regular/tree.svg?raw';
 import cameraIcon from '@phosphor-icons/core/assets/regular/camera.svg?raw';
@@ -12,12 +13,15 @@ import { FlyoverMenuOptions, playerRouteOptions } from './flyoverOptions';
 import { UISettings, type UISettingsEvents, type UISettingsRow } from './UISettings';
 import { TreeFadeMenuOptions } from './treeFadeOptions';
 import { stepFormat } from './UISlider';
+import { FlightViewMenuOptions } from './flightViewOptions';
 
 type UIGameSettingsOptions = {
   /** The settings this panel edits; changes are written straight to it. */
   settings: GameSettings;
   /** Settings the host does not support, e.g. 'elevation' on a course. They are left out of the panel. */
   omit?: (keyof GameSettingsValues)[];
+  /** Adds the Graphics tab with the flight view window. Defaults to false. */
+  hasFlightView?: boolean;
   /** Flyover routes. Adds the route choice to the Flyover camera tab; without it the route rows are left out. */
   flyoverRoutes?: FlyoverRoutes;
   /** Adds a button to the Flyover camera tab that emits `configureFlyover`. Defaults to false. */
@@ -36,6 +40,8 @@ const ROUTE_ROW = 'flyoverRoute';
 const CONFIGURE_ROW = 'configureFlyover';
 const PREVIEW_ROW = 'previewFlyover';
 const SHORTCUT_ROW = 'flyoverShortcut';
+/** Rows that only show while the flight view is on. */
+const FLIGHT_VIEW_ROWS = ['flightViewCamera', 'flightViewSize', 'flightViewFps', 'isFlightViewTrees', 'isFlightViewOcclusion'];
 
 const slider = (key: NumericKey, label: string, min: number, max: number, step: number, unit = ''): SliderSpec =>
   ({ key, label, min, max, step, unit });
@@ -166,6 +172,18 @@ export class UIGameSettings extends UISettings<UIGameSettingsEvents> {
         ],
       },
       { title: 'Audio', icon: speakerIcon, rows: [toRow(slider('volume', 'Volume', 0, 100, 5, '%'))] },
+      ...(options.hasFlightView ? [{
+        title: 'Graphics',
+        icon: graphicsIcon,
+        rows: [
+          toggle('isFlightViewEnabled', 'Flight view window'),
+          choice('flightViewCamera', 'View from', FlightViewMenuOptions.camera),
+          choice('flightViewSize', 'Window size', FlightViewMenuOptions.size),
+          toRow(slider('flightViewFps', 'Frame rate', 10, 60, 5, 'fps')),
+          toggle('isFlightViewTrees', 'Show trees'),
+          toggle('isFlightViewOcclusion', 'Fade trees blocking it'),
+        ],
+      }] : []),
       ...CAMERA_GROUPS.map(group => ({
         title: group.title,
         icon: group.icon,
@@ -219,6 +237,9 @@ export class UIGameSettings extends UISettings<UIGameSettingsEvents> {
     // Resets and outside edits repaint the controls; setValues does not emit
     this.settings.on('change', () => this.setValues(this.#toControlValues()));
     this.flyoverRoutes?.on('change', () => this.setValues(this.#toControlValues()));
+    const revealFlightView = () => this.setRowsVisible(FLIGHT_VIEW_ROWS, this.settings.values.isFlightViewEnabled);
+    this.settings.on('change', revealFlightView);
+    revealFlightView();
   }
 
   #emitChanges() {

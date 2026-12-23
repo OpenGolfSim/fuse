@@ -60,6 +60,9 @@
   --slider-track-height: 6px;
   --slider-thumb-size: 20px;
   --slider-value-width: clamp(56px, 6vw, 92px);
+  --flight-view-width: clamp(220px, 28vw, 420px);
+  --flight-view-width-small: clamp(160px, 20vw, 300px);
+  --flight-view-width-large: clamp(280px, 40vw, 640px);
   --track-color: rgba(255, 255, 255, 0.16);
   --scroll-track-color: rgba(255, 255, 255, 0.08);
   --overlay-bg: rgba(6, 14, 11, 0.55);
