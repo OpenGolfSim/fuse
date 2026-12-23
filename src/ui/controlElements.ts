@@ -1,4 +1,6 @@
 import controls from '@/css/controls.module.css';
+import onIcon from '@phosphor-icons/core/assets/regular/check.svg?raw';
+import offIcon from '@phosphor-icons/core/assets/regular/x.svg?raw';
 
 /** One choice in a segmented control or drop-down. */
 export type UIChoiceOption = {
@@ -6,10 +8,17 @@ export type UIChoiceOption = {
   label: string;
   /** Value reported when it is chosen. */
   value: string;
+  /** Inline SVG shown above the label in a segmented control; drop-downs ignore it. */
+  icon?: string;
+  /** CSS colour of the icon, e.g. a `var(--…)` token for a colour swatch. */
+  iconColor?: string;
 };
 
 /** The two choices of an on/off segmented control. */
-export const OnOffOptions: UIChoiceOption[] = [{ label: 'On', value: 'on' }, { label: 'Off', value: 'off' }];
+export const OnOffOptions: UIChoiceOption[] = [
+  { label: 'On', value: 'on', icon: onIcon },
+  { label: 'Off', value: 'off', icon: offIcon },
+];
 
 /** A push button from the shared controls. */
 export function createButton(label: string, action: () => void, className: string = controls.button): HTMLButtonElement {

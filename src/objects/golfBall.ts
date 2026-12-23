@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import EventEmitter from 'eventemitter3';
 import { BallPhysics, ShotEndEvent } from '@/physics/ballPhysics';
-import { BallTrail } from '@/objects/ballTrail';
+import { BallTrail, type BallTrailSettings } from '@/objects/ballTrail';
 import { CourseColliderType, CourseSurfaceProperties, CourseSurfaceType } from '@/courses/surfaces';
 import { QualityMode } from '@/utils/quality';
 import { ballShadowUniforms } from '@/shaders/lightmap';
@@ -50,6 +50,9 @@ const createDefaultStats = (): ShotStats => ({
   lateralSamples: [],
 });
 
+/** Oldest trails are dropped past this, to limit draw cost. */
+const MAX_KEPT_TRAILS = 20;
+
 export class GolfBall extends EventEmitter<GolfBallEvents> {
   radius: number;
   stats: ShotStats;
@@ -61,6 +64,13 @@ export class GolfBall extends EventEmitter<GolfBallEvents> {
   trail?: BallTrail;
   physics: BallPhysics;
   clearTrail: BallTrailClearMode;
+  /** The clear rule the game asked for, used when the player's choice is 'auto'. */
+  #gameClearTrail: BallTrailClearMode;
+  #trailSettings?: BallTrailSettings;
+  /** Trails of earlier shots, shown until the club changes. */
+  #keptTrails: BallTrail[] = [];
+  #keepTrails = false;
+  #clubId?: string;
   qualityLevel: QualityMode;
   #setupData: Partial<OpenGolfSim.SetupData>;
   #waitTime: number;
@@ -80,6 +90,7 @@ export class GolfBall extends EventEmitter<GolfBallEvents> {
     const opts = options || {};
     this.groundMeshes = options.groundMeshes;
     this.clearTrail = options.clearTrail ?? 'end';
+    this.#gameClearTrail = this.clearTrail;
     this.#setupData = options.setupData;
     this.#waitTime = options.waitTime ?? 3000;
     this.qualityLevel = options.qualityLevel ?? QualityMode.Low;
@@ -128,6 +139,45 @@ export class GolfBall extends EventEmitter<GolfBallEvents> {
     this.physics.reset(this.object.position, holePoint);
   }
 
+  /** Applies the player's trail choices now and to any trail made later. */
+  applyTrailSettings(settings: BallTrailSettings) {
+    this.#trailSettings = { ...settings };
+    this.clearTrail = settings.trailClear === 'shot' ? 'start'
+      : settings.trailClear === 'reset' ? 'end'
+      : settings.trailClear === 'club' ? 'never'
+      : this.#gameClearTrail;
+    this.#keepTrails = settings.trailClear === 'club';
+    if (!this.#keepTrails) this.clearKeptTrails();
+    for (const trail of [...this.#keptTrails, this.trail]) {
+      trail?.applySettings(this.#trailSettings);
+    }
+  }
+
+  /** Tell the ball which club is in hand. A new club removes the kept trails. */
+  setClub(clubId?: string) {
+    if (clubId === this.#clubId) return;
+    this.#clubId = clubId;
+    if (!this.#keepTrails) return;
+    this.clearKeptTrails();
+    this.trail?.clear();
+  }
+
+  clearKeptTrails() {
+    for (const trail of this.#keptTrails) trail.dispose();
+    this.#keptTrails = [];
+  }
+
+  /** Leaves the last shot's trail in the scene and starts a new one. */
+  #keepBallTrail() {
+    if (this.trail?.points.length) {
+      this.trail.mute();
+      this.#keptTrails.push(this.trail);
+      this.trail = undefined;
+      if (this.#keptTrails.length > MAX_KEPT_TRAILS) this.#keptTrails.shift()?.dispose();
+    }
+    this.#resetBallTrail();
+  }
+
   #resetBallTrail() {
     if (!this.object) {
       console.warn('No ball object to add trail to');
@@ -139,6 +189,7 @@ export class GolfBall extends EventEmitter<GolfBallEvents> {
       this.trail = new BallTrail(this.#scene, this.object, {
         qualityLevel: this.qualityLevel,
       });
+      if (this.#trailSettings) this.trail.applySettings(this.#trailSettings);
     }
   }
 
@@ -196,7 +247,9 @@ export class GolfBall extends EventEmitter<GolfBallEvents> {
     if (this.isShotActive) {
       return;
     }
-    if (this.clearTrail === 'start') {
+    if (this.#keepTrails) {
+      this.#keepBallTrail();
+    } else if (this.clearTrail === 'start') {
       this.#resetBallTrail();
     }
     this.isShotActive = true;

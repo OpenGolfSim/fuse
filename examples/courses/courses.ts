@@ -164,7 +164,9 @@ function setupSettings() {
     omit: ['elevation'],
     flyoverRoutes: gameContext.flyoverRoutes,
     hasFlyoverSetup: isFlyoverDebug,
+    hasFlyoverPreview: game.gameMode !== 'minigolf',
   });
+  gameContext.settings.on('previewFlyover', previewFromSettings);
   gameContext.settings.on('configureFlyover', openFlyoverPanel);
   gameContext.settings.on('open', syncGameInput);
   gameContext.settings.on('close', syncGameInput);
@@ -191,6 +193,8 @@ function setupSettings() {
         gameContext.holeIntro,
       ];
       for (const display of displays) display?.setUnits(units);
+    } else if (key.startsWith('trail') || key === 'isTrailVisible') {
+      gameContext.golfBall?.applyTrailSettings(settings.values);
     } else if (key === 'stimp' && gameContext.golfBall) {
       gameContext.golfBall.physics.stimpLevel = Number(value);
     } else if (key === 'gimme') {
@@ -238,6 +242,7 @@ function setupFlyover() {
   });
   flyover.on('done', () => {
     gameContext.holeIntro?.hide();
+    gameContext.settings?.resume();
     syncGameInput();
   });
 
@@ -359,6 +364,14 @@ function previewFlyover() {
   if (waypoints) playFlyover(waypoints);
 }
 
+/** The settings menu's preview: flies the current hole with the menu out of the way, then brings it back. */
+function previewFromSettings() {
+  gameContext.settings?.suspend();
+  previewFlyover();
+  // Nothing flew, e.g. the hole is too short for a flyover or a ball is in the air
+  if (!gameContext.flyover?.isActive) gameContext.settings?.resume();
+}
+
 function setupNextShot() {
   if (!gameContext.game) return;
   
@@ -382,6 +395,7 @@ function setupNextShot() {
   gameContext.courseMap?.updateHole(gameContext.game.activeHole);
 
   gameContext.game.autoSelectClub();
+  gameContext.golfBall?.setClub(gameContext.game.activePlayer.currentClub?.id);
   gameContext.playerMenu?.update(gameContext.game.activePlayer);
   app.sendPlayerUpdate(gameContext.game.activePlayer, gameContext.startPoint.toArray());
 
@@ -495,6 +509,7 @@ async function setupControls() {
   gameContext.controls.on('club', (direction) => {
     if (gameContext.game) {
       gameContext.game.clubUpDown(direction);
+      gameContext.golfBall?.setClub(gameContext.game.activePlayer.currentClub?.id);
       gameContext.playerMenu?.update(gameContext.game.activePlayer);
       app.sendPlayerUpdate(gameContext.game.activePlayer, gameContext.startPoint.toArray());
     }
@@ -732,6 +747,7 @@ async function setupCourse() {
     // handle club change
     if (gameContext.game) {
       gameContext.game.selectClub(club);
+      gameContext.golfBall?.setClub(club.id);
       gameContext.playerMenu?.update(gameContext.game.activePlayer);
       app.sendPlayerUpdate(gameContext.game.activePlayer, gameContext.startPoint.toArray());
     }
