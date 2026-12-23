@@ -164,7 +164,9 @@ function setupSettings() {
     omit: ['elevation'],
     flyoverRoutes: gameContext.flyoverRoutes,
     hasFlyoverSetup: isFlyoverDebug,
+    hasFlyoverPreview: game.gameMode !== 'minigolf',
   });
+  gameContext.settings.on('previewFlyover', previewFromSettings);
   gameContext.settings.on('configureFlyover', openFlyoverPanel);
   gameContext.settings.on('open', syncGameInput);
   gameContext.settings.on('close', syncGameInput);
@@ -238,6 +240,7 @@ function setupFlyover() {
   });
   flyover.on('done', () => {
     gameContext.holeIntro?.hide();
+    gameContext.settings?.resume();
     syncGameInput();
   });
 
@@ -357,6 +360,14 @@ function previewFlyover() {
   if (dialogs.scorecard?.isOpen || dialogs.hazard?.isOpen) return;
   const waypoints = previewWaypoints();
   if (waypoints) playFlyover(waypoints);
+}
+
+/** The settings menu's preview: flies the current hole with the menu out of the way, then brings it back. */
+function previewFromSettings() {
+  gameContext.settings?.suspend();
+  previewFlyover();
+  // Nothing flew, e.g. the hole is too short for a flyover or a ball is in the air
+  if (!gameContext.flyover?.isActive) gameContext.settings?.resume();
 }
 
 function setupNextShot() {
