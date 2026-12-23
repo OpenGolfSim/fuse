@@ -2,6 +2,7 @@ import controls from '@/css/controls.module.css';
 import { createText } from './controlElements';
 import { UIElementBase } from './UIElementBase';
 
+/** Setup of a tab strip. */
 export type UITabsOptions = {
   /** Prefix for the tab and pane DOM ids; keep it unique on the page. */
   idPrefix: string;
