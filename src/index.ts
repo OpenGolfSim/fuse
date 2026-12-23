@@ -35,6 +35,8 @@ export * from '@/physics/ballPhysics';
 export * from '@/physics/groundPhysics';
 export * from '@/physics/constants';
 export * from '@/physics/estimator';
+export * from '@/physics/treeCollision';
+export * from '@/treeLab';
 
 // UI
 export * from '@/ui';

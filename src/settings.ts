@@ -4,12 +4,14 @@ import { FlyoverReturnModes } from '@/flyover';
 import { DefaultFlyoverPlayback, FlyoverDirectionChoices, FlyoverFrequencies, type FlyoverPlayback } from '@/flyoverRoutes';
 import { isOneOf } from '@/utils/types';
 import { DefaultGimmeDistances } from '@/utils/data';
+import { DefaultTreeCollisionSettings, type TreeCollisionSettings } from '@/physics/treeCollision';
 
 /** The unit systems the UI can show. */
 export const MeasurementUnitChoices: readonly OpenGolfSim.MeasurementUnits[] = ['metric', 'imperial'];
 
 /** Every player-adjustable value. Units are noted per field; SI unless stated. */
 export type GameSettingsValues =
+  & TreeCollisionSettings
   & CameraSettingsValues
   & FlyoverPlayback
   & {
@@ -54,6 +56,7 @@ export function createDefaultSettings(
     stimp: 8,
     gimme: 2,
     elevation: 0,
+    ...DefaultTreeCollisionSettings,
     isFlyoverEnabled: false,
     ...DefaultFlyoverPlayback,
     volume: 100,
@@ -103,6 +106,18 @@ export function toSetupPreferences(
       direction: changes.flyoverDirection,
       frequency: changes.flyoverFrequency,
     },
+    treeCollision: {
+      isEnabled: changes.isTreeCollision,
+      trunkBounce: changes.trunkBounce,
+      trunkSpeedKept: changes.trunkSpeedKept,
+      leafHitChance: changes.leafHitChance,
+      leafSpeedLoss: changes.leafSpeedLoss,
+      leafScatter: changes.leafScatter,
+      leafSpinLoss: changes.leafSpinLoss,
+      leafSpinScatter: changes.leafSpinScatter,
+      leafKickChance: changes.leafKickChance,
+      leafKickAngle: changes.leafKickAngle,
+    },
   });
 }
 
@@ -132,6 +147,16 @@ export function fromSetupPreferences(setupData: Partial<OpenGolfSim.SetupData> =
     flyoverReturn: flyover.returnMode,
     flyoverDirection: flyover.direction,
     flyoverFrequency: flyover.frequency,
+    isTreeCollision: setupData.treeCollision?.isEnabled,
+    trunkBounce: setupData.treeCollision?.trunkBounce,
+    trunkSpeedKept: setupData.treeCollision?.trunkSpeedKept,
+    leafHitChance: setupData.treeCollision?.leafHitChance,
+    leafSpeedLoss: setupData.treeCollision?.leafSpeedLoss,
+    leafScatter: setupData.treeCollision?.leafScatter,
+    leafSpinLoss: setupData.treeCollision?.leafSpinLoss,
+    leafSpinScatter: setupData.treeCollision?.leafSpinScatter,
+    leafKickChance: setupData.treeCollision?.leafKickChance,
+    leafKickAngle: setupData.treeCollision?.leafKickAngle,
   });
 }
 

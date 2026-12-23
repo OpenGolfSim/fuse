@@ -18,6 +18,10 @@ type UIGameSettingsOptions = {
   omit?: (keyof GameSettingsValues)[];
   /** Flyover routes. Adds the route choice to the Flyover camera tab; without it the route rows are left out. */
   flyoverRoutes?: FlyoverRoutes;
+  /** Adds the 'Ball hits trees' switch, for games with planted trees. Defaults to false. */
+  hasTreeCollision?: boolean;
+  /** Adds a button that emits `openTreeLab`. Defaults to false. */
+  hasTreeLab?: boolean;
   /** Adds a button to the Flyover camera tab that emits `configureFlyover`. Defaults to false. */
   hasFlyoverSetup?: boolean;
   /** Adds a Preview flyover button that emits `previewFlyover`. Defaults to false. */
@@ -28,6 +32,7 @@ type NumericKey = NumericKeys<GameSettingsValues>;
 
 type SliderSpec = { key: NumericKey, label: string, min: number, max: number, step: number, unit: string };
 
+const LAB_ROW = 'openTreeLab';
 const ROUTE_ROW = 'flyoverRoute';
 const CONFIGURE_ROW = 'configureFlyover';
 const PREVIEW_ROW = 'previewFlyover';
@@ -64,6 +69,8 @@ const CAMERA_GROUPS: { title: string, icon: string, sliders: SliderSpec[] }[] = 
 interface UIGameSettingsEvents extends UISettingsEvents {
   /** The flyover setup button was pressed. The menu has closed; open the calibration panel. */
   configureFlyover: () => void;
+  /** The tree lab button was pressed. The menu has closed. */
+  openTreeLab: () => void;
   /** The preview button was pressed. The menu stays open: `suspend()` it while the flyover plays. */
   previewFlyover: () => void;
   /**
@@ -159,6 +166,8 @@ export class UIGameSettings extends UISettings<UIGameSettingsEvents> {
           toRow(slider('stimp', 'Stimp Level', 6, 14, 1)),
           toRow(slider('gimme', 'Gimme radius', 1, 6, 0.5, 'm')),
           toRow(slider('elevation', 'Elevation', 0, 3000, 100, 'm')),
+          ...(options.hasTreeCollision ? [toggle('isTreeCollision', 'Ball hits trees')] : []),
+          ...(options.hasTreeLab ? [{ kind: 'button' as const, id: LAB_ROW, text: 'Open tree lab' }] : []),
         ],
       },
       { title: 'Audio', icon: speakerIcon, rows: [toRow(slider('volume', 'Volume', 0, 100, 5, '%'))] },
@@ -184,6 +193,10 @@ export class UIGameSettings extends UISettings<UIGameSettingsEvents> {
     this.on('change', (id, value) => this.#handleChange(id, value));
     this.on('action', (id) => {
       if (id === PREVIEW_ROW) this.emit('previewFlyover');
+      if (id === LAB_ROW) {
+        this.close();
+        this.emit('openTreeLab');
+      }
       if (id !== CONFIGURE_ROW) return;
       // The calibration panel needs the screen to itself
       this.close();

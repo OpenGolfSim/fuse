@@ -18,6 +18,15 @@
   --text-disabled: #7e9a9a;
   --border-color: rgba(255, 255, 255, 0.2);
 
+  /* Tree lab: its panel and the colours of its 3D scene */
+  --tree-lab-gap: 12px;
+  --tree-lab-width: min(420px, 42vw);
+  --tree-lab-sky: rgb(177, 205, 236);
+  --tree-lab-ground: #4f7a3a;
+  --tree-lab-bounce-light: #446633;
+  --tree-lab-light: #ffffff;
+  --tree-lab-marker: #ffffff;
+
   --primary-color-light: oklch(from var(--primary-color) calc(l * 1.2) c h);
   --primary-color-dark: oklch(from var(--primary-color) calc(l * 0.7) c h);
 
