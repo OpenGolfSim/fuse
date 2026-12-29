@@ -40,6 +40,11 @@
   --tab-icon-size: 22px;
 }
 
+/* A hidden row stays hidden, whatever display its class sets. */
+.panel [hidden] {
+  display: none;
+}
+
 /* Overlay ------------------------------------------------------------------- */
 
 /* Modal backdrop that centres one panel. Add .overlayOpen to show it. */
@@ -281,11 +286,15 @@ button.panelHeader {
 /* Equal-width buttons side by side. */
 .buttonRow {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--control-gap);
 }
 
+/* Never narrower than the label, so a narrow screen wraps the row instead of
+   letting the text run into the next button. */
 .buttonRow > .button {
   flex: 1 1 0;
+  min-width: max-content;
 }
 
 /* Full-width panel actions stacked under the rows. */
@@ -312,6 +321,7 @@ button.panelHeader {
 /* One-of-many choice: .button elements inside, the chosen one aria-pressed. */
 .segments {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--control-gap);
 }
 
@@ -320,6 +330,30 @@ button.panelHeader {
   min-width: var(--segment-min-width);
   color: var(--text-color-secondary);
   letter-spacing: 0.04em;
+}
+
+/* An option with an icon above its label. Buttons share the width equally. */
+.segmentStacked {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--control-gap);
+  height: auto;
+  padding-block: var(--control-gap);
+}
+
+.segmentIcon {
+  display: flex;
+  width: var(--segment-icon-size);
+  height: var(--segment-icon-size);
+}
+
+.segmentIcon svg {
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
 }
 
 /* Select --------------------------------------------------------------------- */

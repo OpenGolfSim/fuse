@@ -28,6 +28,7 @@ import {
   UIClubViews,
   estimateClubDelivery,
   UIGameSettings,
+  FlightView,
   GameSettings,
   createDefaultSettings,
   fromSetupPreferences,
@@ -90,6 +91,7 @@ const gameContext: {
   clubViews?: UIClubViews,
   gameSettings?: GameSettings,
   settings?: UIGameSettings,
+  flightView?: FlightView,
   // Controls
   camera?: ShotPerspectiveCamera,
   controls?: CourseKeyboardControls,
@@ -498,7 +500,10 @@ function setupSettings() {
     storageKey: app.appType === 'web' ? 'ogs-fuse-settings' : undefined,
   });
   gameContext.gameSettings = settings;
-  gameContext.settings = new UIGameSettings(document.body, { settings, omit: ['gimme', 'volume', 'isFlyoverEnabled', 'flyoverSpeed', 'flyoverReturn', 'flyoverDirection', 'flyoverFrequency'] });
+  gameContext.settings = new UIGameSettings(document.body, { settings, omit: ['gimme', 'volume', 'isFlyoverEnabled', 'flyoverSpeed', 'flyoverReturn', 'flyoverDirection', 'flyoverFrequency'], hasFlightView: true });
+  if (gameContext.renderer && gameContext.scene) {
+    gameContext.flightView = new FlightView(document.body, gameContext.renderer, gameContext.scene);
+  }
   // Game input is off while the menu is open, so arrow keys reach its sliders
   const setGameInput = (isEnabled: boolean) => {
     if (gameContext.controls) gameContext.controls.enabled = isEnabled;
@@ -528,6 +533,8 @@ function setupSettings() {
       updateAimPoint();
     } else if (key === 'stimp' && gameContext.golfBall) {
       gameContext.golfBall.physics.stimpLevel = Number(value);
+    } else if (key.startsWith('flightView') || key.startsWith('isFlightView')) {
+      gameContext.flightView?.applySettings(settings.values);
     } else if (key === 'elevation' && gameContext.golfBall) {
       gameContext.golfBall.physics.setElevation(Number(value));
     }
@@ -598,6 +605,9 @@ function animate(animDelta: number) {
   
   if (gameContext.camera && gameContext.scene) {
     gameContext.renderer?.render(gameContext.scene, gameContext.camera, gameContext.fog);
+    if (gameContext.golfBall) {
+      gameContext.flightView?.update({ golfBall: gameContext.golfBall, aimPoint: gameContext.aimPoint, camera: gameContext.camera });
+    }
   }
   
   if (gameContext.shotData && gameContext.golfBall) {
