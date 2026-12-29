@@ -4,7 +4,7 @@ Thanks for your interest in contributing to OpenGolfSim!
 
 ## Contributor License Agreement (CLA)
 
-Before we can merge your pull request, you must sign the [OpenGolfSim Contributor License Agreement](CLA_LINK_HERE). You only need to sign once, and it covers all OpenGolfSim projects.
+Before we can merge your pull request, you must sign the [OpenGolfSim Contributor License Agreement](https://gist.github.com/dudewheresmycode/0b6362e3f7b8272f4756c6ccc1f28621). You only need to sign once, and it covers all OpenGolfSim projects.
 
 When you open a pull request, the CLA Assistant bot will comment with a link to review and sign the CLA with your GitHub account. Your pull request can't be merged until every commit author on it has signed.
 
