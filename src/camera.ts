@@ -3,6 +3,9 @@ import { GroundUtils } from '@/physics/groundPhysics';
 
 export type AimKeys = { left: boolean, right: boolean, forward: boolean, backward: boolean };
 
+/** When the camera can stop moving with the ball. */
+export const FollowStops = ['landing', 'rest'] as const;
+
 /** Camera values a player can tune. Distances in metres, angles in degrees. */
 export type CameraSettingsValues = {
   /** Sideways shift of the view as a percentage of screen width; positive moves the ball right. */
@@ -25,6 +28,14 @@ export type CameraSettingsValues = {
   followSmoothing: number;
   /** Aim adjustment speed in degrees per second. */
   aimSpeed: number;
+  /** Shortens the start delay for slower shots, so chips are not left waiting. */
+  isFollowDelayBySpeed: boolean;
+  /** How far ahead of the ball the following camera looks; 0 is on the ball. */
+  followLookAhead: number;
+  /** When the camera stops moving with the ball. */
+  followStop: typeof FollowStops[number];
+  /** Seconds the view stays on a finished shot before the next one is set up. */
+  followHold: number;
 };
 
 type ShotPerspectiveCameraOptions = {
@@ -66,6 +77,10 @@ export class ShotPerspectiveCamera extends THREE.PerspectiveCamera {
   minDistance = 12;
   /** Position damping in 1/s while following a shot. */
   followSmoothing = 2.5;
+  isFollowDelayBySpeed = true;
+  followLookAhead = 0;
+  followStop: CameraSettingsValues['followStop'] = 'rest';
+  followHold = 3;
   
   #lastGroundCheck: THREE.Vector3;
   #groundY: number;
@@ -148,6 +163,10 @@ export class ShotPerspectiveCamera extends THREE.PerspectiveCamera {
       followDelay: this.trackingDelay / 1000,
       followSmoothing: this.followSmoothing,
       aimSpeed: this.aimSpeed,
+      isFollowDelayBySpeed: this.isFollowDelayBySpeed,
+      followLookAhead: this.followLookAhead,
+      followStop: this.followStop,
+      followHold: this.followHold,
     };
   }
 
@@ -168,6 +187,10 @@ export class ShotPerspectiveCamera extends THREE.PerspectiveCamera {
     this.trackingDelay = next.followDelay * 1000;
     this.followSmoothing = next.followSmoothing;
     this.aimSpeed = next.aimSpeed;
+    this.isFollowDelayBySpeed = next.isFollowDelayBySpeed;
+    this.followLookAhead = next.followLookAhead;
+    this.followStop = next.followStop;
+    this.followHold = next.followHold;
   }
 
   setScene(scene?: THREE.Object3D | THREE.Object3D[]) {
@@ -206,7 +229,10 @@ export class ShotPerspectiveCamera extends THREE.PerspectiveCamera {
   setTracking(track: boolean, timeScale = 1) {
     clearTimeout(this.#trackTimeout);
     if (track) {
-      const trackingDelay = Math.max(this.trackingDelay * timeScale, 500);
+      // Scaled delays keep a half-second floor, but never exceed what was asked for
+      const trackingDelay = this.isFollowDelayBySpeed
+        ? Math.max(this.trackingDelay * timeScale, Math.min(500, this.trackingDelay))
+        : this.trackingDelay;
       this.#trackTimeout = setTimeout(() => {
         this.isTracking = true;
       }, trackingDelay);
@@ -331,7 +357,8 @@ export class ShotPerspectiveCamera extends THREE.PerspectiveCamera {
     return true;
   }
 
-  track(dt: number, startPoint: THREE.Vector3, targetPosition: THREE.Vector3) {
+  /** `hasLanded` is true once a shot that flew has touched down. */
+  track(dt: number, startPoint: THREE.Vector3, targetPosition: THREE.Vector3, hasLanded = false) {
     if (dt && this.isTracking) {
       const posSmooth  = 1 - Math.exp(-dt * this.followSmoothing);
       const lookSmooth = 1 - Math.exp(-dt * 3.5);
@@ -342,9 +369,10 @@ export class ShotPerspectiveCamera extends THREE.PerspectiveCamera {
       this.desiredCamPos.copy(targetPosition).addScaledVector(tmpBack, this.cameraTrackingOffsetYZ[1]);
       this.desiredCamPos.y += this.cameraTrackingOffsetYZ[0];
       this.desiredCamPos.x += 1;
-      this.desiredLookAt.copy(targetPosition);
+      this.desiredLookAt.copy(targetPosition).addScaledVector(this.shotDirection, this.followLookAhead);
       
-      this.position.lerp(this.desiredCamPos, posSmooth);
+      // Stopping at landing holds the camera still; it still turns to watch the roll
+      if (!(hasLanded && this.followStop === 'landing')) this.position.lerp(this.desiredCamPos, posSmooth);
       this.currentLookAt.lerp(this.desiredLookAt, lookSmooth);
       this.lookAt(this.currentLookAt);
       this.applyFrustumOffset(dt, 0, true);

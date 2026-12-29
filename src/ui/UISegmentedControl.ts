@@ -2,6 +2,7 @@ import controls from '@/css/controls.module.css';
 import { createButton, type UIChoiceOption } from './controlElements';
 import { UIElementBase } from './UIElementBase';
 
+/** Setup of a segmented control. */
 export type UISegmentedControlOptions = {
   /** Buttons, left to right. */
   options: UIChoiceOption[];
@@ -36,6 +37,15 @@ export class UISegmentedControl extends UIElementBase<UISegmentedControlEvents> 
         this.emit('change', option.value);
       }, `${controls.button} ${controls.segment}`);
       button.dataset.value = option.value;
+      if (option.icon) {
+        const icon = document.createElement('span');
+        icon.className = controls.segmentIcon;
+        icon.setAttribute('aria-hidden', 'true');
+        icon.innerHTML = option.icon;
+        if (option.iconColor) icon.style.color = option.iconColor;
+        button.classList.add(controls.segmentStacked);
+        button.prepend(icon);
+      }
       this.#buttons.push(button);
     }
     this.element.append(...this.#buttons);

@@ -1,6 +1,7 @@
 import controls from '@/css/controls.module.css';
 import { UIElementBase } from './UIElementBase';
 
+/** Range, readout and naming of a slider. */
 export type UISliderOptions = {
   /** Lowest selectable value. */
   min: number;

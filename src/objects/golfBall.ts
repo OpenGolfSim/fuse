@@ -188,6 +188,16 @@ export class GolfBall extends EventEmitter<GolfBallEvents> {
     this.object.rotation.set(0, yaw, 0);  
   }
 
+  /** How long a finished shot is held before `shotEnded` fires. */
+  setHoldTime(milliseconds: number) {
+    this.#waitTime = milliseconds;
+  }
+
+  /** True once a full shot has touched down. Putts never leave the ground, so never. */
+  get hasTouchedDown() {
+    return !!this.physics?.isLanded && !this.physics.isPutt;
+  }
+
   getTrailPoints() {
     return this.trail?.points.map(point => point.toArray())
   }
