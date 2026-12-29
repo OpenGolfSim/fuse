@@ -9,23 +9,26 @@ import { DefaultGimmeDistances } from '@/utils/data';
 export const MeasurementUnitChoices: readonly OpenGolfSim.MeasurementUnits[] = ['metric', 'imperial'];
 
 /** Every player-adjustable value. Units are noted per field; SI unless stated. */
-export type GameSettingsValues = CameraSettingsValues & FlyoverPlayback & {
-  /** Units shown in the UI; physics always stays in SI. */
-  units: OpenGolfSim.MeasurementUnits;
-  /** Green speed as a stimp reading in feet. */
-  stimp: number;
-  /** Radius around the cup in metres inside which a putt is conceded. */
-  gimme: number;
-  /** Altitude in metres; thinner air carries the ball further. */
-  elevation: number;
-  /** Auto-play: flies the hole preview when a hole starts. When off, a player can still play it on request. */
-  isFlyoverEnabled: boolean;
-  /** Master sound volume in percent. */
-  volume: number;
-};
+export type GameSettingsValues =
+  & CameraSettingsValues
+  & FlyoverPlayback
+  & {
+    /** Units shown in the UI; physics always stays in SI. */
+    units: OpenGolfSim.MeasurementUnits;
+    /** Green speed as a stimp reading in feet. */
+    stimp: number;
+    /** Radius around the cup in metres inside which a putt is conceded. */
+    gimme: number;
+    /** Altitude in metres; thinner air carries the ball further. */
+    elevation: number;
+    /** Auto-play: flies the hole preview when a hole starts. When off, a player can still play it on request. */
+    isFlyoverEnabled: boolean;
+    /** Master sound volume in percent. */
+    volume: number;
+  };
 
-/** Values limited to a list; a saved value outside it is ignored. */
-const SETTING_CHOICES: Partial<Record<keyof GameSettingsValues, readonly string[]>> = {
+/** Values limited to a list; a value outside it is ignored. */
+export const SETTING_CHOICES: Partial<Record<keyof GameSettingsValues, readonly string[]>> = {
   units: MeasurementUnitChoices,
   flyoverReturn: FlyoverReturnModes,
   flyoverDirection: FlyoverDirectionChoices,

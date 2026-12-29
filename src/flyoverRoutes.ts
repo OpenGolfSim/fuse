@@ -16,6 +16,7 @@ export type FlyoverRoute = {
 /** Choice that picks a different route for every flyover. */
 export const RANDOM_ROUTE = 'random';
 
+/** The built-in routes, in menu order. */
 export const FlyoverPresets: FlyoverRoute[] = [
   {
     id: 'classic',
