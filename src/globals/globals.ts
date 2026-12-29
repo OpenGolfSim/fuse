@@ -86,6 +86,18 @@ declare global {
         /** Aim adjustment speed in degrees per second */
         aimSpeed?: number;
       };
+      /** Trees that block the view of the ball */
+      treeFade?: {
+        mode?: 'off' | 'fade' | 'hide';
+        /** How see-through a blocking tree gets in percent, in 'fade' mode */
+        amount?: number;
+        /** Seconds to fade out or back in */
+        time?: number;
+        /** Clear space around the line from the camera to the ball in meters */
+        width?: number;
+        /** Also fade trees right beside the camera */
+        isNearCamera?: boolean;
+      };
       /** Camera while following a shot */
       followCamera?: {
         /** Height above the ball in meters */

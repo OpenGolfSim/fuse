@@ -162,9 +162,12 @@ function setupSettings() {
   gameContext.settings = new UIGameSettings(document.body, {
     settings,
     omit: ['elevation'],
+    hasTrees: !!gameContext.course?.planter,
     flyoverRoutes: gameContext.flyoverRoutes,
     hasFlyoverSetup: isFlyoverDebug,
+    hasFlyoverPreview: game.gameMode !== 'minigolf',
   });
+  gameContext.settings.on('previewFlyover', previewFromSettings);
   gameContext.settings.on('configureFlyover', openFlyoverPanel);
   gameContext.settings.on('open', syncGameInput);
   gameContext.settings.on('close', syncGameInput);
@@ -193,6 +196,8 @@ function setupSettings() {
       for (const display of displays) display?.setUnits(units);
     } else if (key === 'stimp' && gameContext.golfBall) {
       gameContext.golfBall.physics.stimpLevel = Number(value);
+    } else if (key.startsWith('treeFade') || key === 'isTreeFadeNearCamera') {
+      gameContext.course?.planter?.setFadeSettings(settings.values);
     } else if (key === 'gimme') {
       // Same array the rules read, so gimme/auto-putt follow immediately.
       game.gimmeDistances[0] = Number(value);
@@ -238,6 +243,7 @@ function setupFlyover() {
   });
   flyover.on('done', () => {
     gameContext.holeIntro?.hide();
+    gameContext.settings?.resume();
     syncGameInput();
   });
 
@@ -357,6 +363,14 @@ function previewFlyover() {
   if (dialogs.scorecard?.isOpen || dialogs.hazard?.isOpen) return;
   const waypoints = previewWaypoints();
   if (waypoints) playFlyover(waypoints);
+}
+
+/** The settings menu's preview: flies the current hole with the menu out of the way, then brings it back. */
+function previewFromSettings() {
+  gameContext.settings?.suspend();
+  previewFlyover();
+  // Nothing flew, e.g. the hole is too short for a flyover or a ball is in the air
+  if (!gameContext.flyover?.isActive) gameContext.settings?.resume();
 }
 
 function setupNextShot() {
@@ -862,6 +876,13 @@ function animate(animDelta: number) {
           // Hold resolution steady while the camera moves, shots and flyover alike
           gameContext.renderer.adaptiveHold = !!gameContext.golfBall?.isShotActive || !!gameContext.flyover?.isActive;
         }
+        // The flyover and its setup show the hole as built
+        const isTouring = !!gameContext.flyover?.isActive || gameContext.isConfiguringFlyover;
+        gameContext.course?.planter?.updateFade(
+          gameContext.camera,
+          isTouring ? undefined : gameContext.golfBall.object?.position,
+          delta,
+        );
         gameContext.renderer?.render(gameContext.scene, gameContext.camera, gameContext.fog);
       }
     }

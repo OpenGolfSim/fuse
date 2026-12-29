@@ -2,6 +2,7 @@ import controls from '@/css/controls.module.css';
 import { type UIChoiceOption } from './controlElements';
 import { UIElementBase } from './UIElementBase';
 
+/** Setup of a drop-down. */
 export type UISelectOptions = {
   /** Choices, top to bottom. */
   options: UIChoiceOption[];
