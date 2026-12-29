@@ -4,11 +4,69 @@ import {
   Fn, float, smoothstep,
   uniform as tslUniform,
   cameraPosition, positionWorld, distance,
-  positionGeometry, max as tslMax,
+  positionGeometry, max as tslMax, fract, mix, step,
   cameraProjectionMatrix, screenSize, vec4
 } from 'three/tsl';
 import type { UniformNode } from 'three/webgpu';
 import { QualityMode } from '@/utils/quality';
+import { cssToken } from '@/utils/css';
+
+/** Line patterns a trail can be drawn with. */
+export const TrailPatterns = ['solid', 'dashed', 'dotted'] as const;
+/** How a trail is coloured: one colour, a blend along its length, or a blend by height. */
+export const TrailColorModes = ['solid', 'gradient', 'height'] as const;
+/** Colour presets. Each has a `--trail-color-*` token in root.css. */
+export const TrailColors = ['red', 'orange', 'yellow', 'white', 'green', 'blue'] as const;
+/** When the trail is cleared: the game's own rule, at the next shot, or when the ball resets. */
+export const TrailClearChoices = ['auto', 'shot', 'reset', 'club'] as const;
+
+/** The player's trail choices. */
+export type BallTrailSettings = {
+  isTrailVisible: boolean;
+  trailPattern: typeof TrailPatterns[number];
+  trailColorMode: typeof TrailColorModes[number];
+  trailColor: typeof TrailColors[number];
+  /** Second colour of the gradient and height modes. */
+  trailEndColor: typeof TrailColors[number];
+  /** Line width in centimetres. */
+  trailWidth: number;
+  /** Percent. */
+  trailOpacity: number;
+  /** Length of the soft fade at each end in metres. */
+  trailFade: number;
+  /** Dash plus gap in metres. Dots repeat at a third of it. */
+  trailDashLength: number;
+  /** Percent of each dash length that is drawn. */
+  trailDashFill: number;
+  /** Height above the start in metres that reaches the second colour. */
+  trailHeightRange: number;
+  trailClear: typeof TrailClearChoices[number];
+};
+
+/** Trail choices before the player changes any. */
+export const DefaultBallTrailSettings: BallTrailSettings = {
+  isTrailVisible: true,
+  trailPattern: 'solid',
+  trailColorMode: 'solid',
+  trailColor: 'red',
+  trailEndColor: 'yellow',
+  trailWidth: 3,
+  trailOpacity: 100,
+  trailFade: 2,
+  trailDashLength: 2,
+  trailDashFill: 60,
+  trailHeightRange: 30,
+  trailClear: 'auto',
+};
+
+/** A colour from its CSS token, so one edit changes the menu and the trail. */
+function cssColor(token: string): THREE.Color {
+  return new THREE.Color(cssToken(token));
+}
+
+function trailColor(name: string): THREE.Color {
+  return cssColor(`--trail-color-${name}`);
+}
 
 const MAX_POINTS = 4000;
 const EPS_SQ = 1e-6;
@@ -60,6 +118,21 @@ export class BallTrail {
   camFadeFar: UniformNode<"float", number>;
   activeRatioUniform: UniformNode<"float", number>;
   renderOrder = 1;
+  /** False hides the trail; points are still collected. */
+  isVisible = true;
+  #isMuted = false;
+
+  #startColor = tslUniform(trailColor('red'));
+  #endColor = tslUniform(trailColor('red'));
+  #gradientMix = tslUniform(0);
+  #heightMix = tslUniform(0);
+  #baseY = tslUniform(0);
+  #heightRange = tslUniform(30);
+  #opacity = tslUniform(1);
+  #dashPeriod = tslUniform(1);
+  /** Share of each period that is drawn; 1 is a solid line. */
+  #dashFill = tslUniform(1);
+  #length = tslUniform(0);
 
   /** Resampled output points (x,y,z), one slot per MeshLine point. */
   #positions: Float32Array;
@@ -104,7 +177,7 @@ export class BallTrail {
     this.#stepMod = isLow ? 10 : 4;
     this.color = options.color instanceof THREE.Color
       ? options.color
-      : new THREE.Color(options.color ?? '#fc4723');
+      : options.color === undefined ? trailColor('red') : new THREE.Color(options.color);
 
     this.fadeFracUniform = tslUniform(0.01);
     this.camFadeNear = tslUniform(options.cameraFadeNear ?? 15);
@@ -131,8 +204,19 @@ export class BallTrail {
       const remapped = progress.div(this.activeRatioUniform).clamp(0, 1);
       const fadeIn = smoothstep(float(0), this.fadeFracUniform, remapped);
       const fadeOut = smoothstep(float(0), this.fadeFracUniform, float(1).sub(remapped));
-      return alpha.mul(fadeIn).mul(fadeOut);
+      const along = remapped.mul(this.#length);
+      const dash = step(fract(along.div(this.#dashPeriod)), this.#dashFill);
+      return alpha.mul(fadeIn).mul(fadeOut).mul(dash).mul(this.#opacity);
     });
+
+    // Start colour, blended to the end colour along the trail or with height
+    // @ts-expect-error - makio-meshline Fn hook typing
+    const trailColorFn = Fn(([color, progress, side]) => {
+      const along = progress.div(this.activeRatioUniform).clamp(0, 1).mul(this.#gradientMix);
+      const height = positionGeometry.y.sub(this.#baseY).div(this.#heightRange).clamp(0, 1).mul(this.#heightMix);
+      return vec4(mix(this.#startColor, this.#endColor, along.add(height)), 1);
+    });
+    this.#startColor.value.copy(this.color);
 
     // Transparent near the camera (< cameraFadeNear), opaque past cameraFadeFar.
     // @ts-expect-error - makio-meshline Fn hook typing
@@ -153,6 +237,7 @@ export class BallTrail {
       transparent: true,
       opacity: 1.0,
       opacityFn: trailOpacityFn,
+      colorFn: trailColorFn,
       fragmentAlphaFn: trailAlphaFn,
       ...(isLow ? { widthFn: trailWidthFn } : {}),
     });
@@ -172,6 +257,33 @@ export class BallTrail {
     this.line.renderOrder = this.renderOrder;
     // @ts-expect-error makio-meshline raycast signature doesn't match Object3D
     scene.add(this.line);
+  }
+
+  /** Applies the player's trail choices to the running trail, without rebuilding it. */
+  applySettings(style: BallTrailSettings) {
+    this.isVisible = style.isTrailVisible;
+    this.#startColor.value.copy(trailColor(style.trailColor));
+    this.#endColor.value.copy(trailColor(style.trailEndColor));
+    if (this.#isMuted) this.mute();
+    this.#gradientMix.value = style.trailColorMode === 'gradient' ? 1 : 0;
+    this.#heightMix.value = style.trailColorMode === 'height' ? 1 : 0;
+    this.#heightRange.value = style.trailHeightRange;
+    this.#opacity.value = style.trailOpacity / 100;
+    this.#dashPeriod.value = style.trailPattern === 'dotted' ? style.trailDashLength / 3 : style.trailDashLength;
+    this.#dashFill.value = style.trailPattern === 'solid' ? 1 : style.trailDashFill / 100;
+    this.lineWidth = style.trailWidth / 100;
+    (this.line.material as unknown as { lineWidth: { value: number } }).lineWidth.value = this.lineWidth;
+    this.fadeLength = style.trailFade;
+    this.fadeFracUniform.value = Math.min(0.49, this.fadeLength / Math.max(this.#length.value, 0.0001));
+    this.line.visible = this.isVisible && this.#activePoints >= 2;
+  }
+
+  /** Turns an earlier shot's trail grey, whatever colouring is chosen. */
+  mute() {
+    this.#isMuted = true;
+    const grey = cssColor('--trail-color-kept');
+    this.#startColor.value.copy(grey);
+    this.#endColor.value.copy(grey);
   }
 
   clear() {
@@ -292,9 +404,11 @@ export class BallTrail {
 
     this.#geometry.setDrawRange(0, (active - 1) * 6);
     this.fadeFracUniform.value = Math.min(0.49, this.fadeLength / Math.max(tail.traveled, 0.0001));
+    this.#length.value = tail.traveled;
+    this.#baseY.value = this.points[0].y;
     // progress of point i is i / (maxPoints - 1); the head maps to remapped progress 1.
     this.activeRatioUniform.value = (active - 1) / (this.maxPoints - 1);
-    this.line.visible = true;
+    this.line.visible = this.isVisible;
   }
 
   dispose() {

@@ -471,6 +471,7 @@ async function initializeDebug() {
 function clubChange(club: OpenGolfSim.Club) {
   if (!gameContext.currentPlayer) throw new Error('No active player');
   gameContext.currentPlayer.currentClub = club;
+  gameContext.golfBall?.setClub(club.id);
   gameContext.heightChart?.clear();
   gameContext.dispersionChart?.clear();
   gameContext.clubViews?.clear();
@@ -526,6 +527,8 @@ function setupSettings() {
       ];
       for (const display of displays) display?.setUnits(units);
       updateAimPoint();
+    } else if (key.startsWith('trail') || key === 'isTrailVisible') {
+      gameContext.golfBall?.applyTrailSettings(settings.values);
     } else if (key === 'stimp' && gameContext.golfBall) {
       gameContext.golfBall.physics.stimpLevel = Number(value);
     } else if (key === 'elevation' && gameContext.golfBall) {

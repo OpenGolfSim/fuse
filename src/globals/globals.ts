@@ -75,6 +75,30 @@ declare global {
       volume?: number;
       /** Play the hole flyover automatically when a hole starts */
       isFlyoverEnabled?: boolean;
+      /** The ball's trail */
+      ballTrail?: {
+        isVisible?: boolean;
+        pattern?: 'solid' | 'dashed' | 'dotted';
+        /** One colour, a blend along the trail, or a blend by height */
+        colorMode?: 'solid' | 'gradient' | 'height';
+        color?: 'red' | 'orange' | 'yellow' | 'white' | 'green' | 'blue';
+        /** Second colour of the 'gradient' and 'height' modes */
+        endColor?: 'red' | 'orange' | 'yellow' | 'white' | 'green' | 'blue';
+        /** Line width in centimeters */
+        width?: number;
+        /** Percent (10-100) */
+        opacity?: number;
+        /** Soft fade at each end in meters */
+        fade?: number;
+        /** Dash plus gap in meters */
+        dashLength?: number;
+        /** Percent of each dash length that is drawn */
+        dashFill?: number;
+        /** Height in meters that reaches the second colour */
+        heightRange?: number;
+        /** When it clears: the game's own rule, the next shot, the ball reset or a club change */
+        clear?: 'auto' | 'shot' | 'reset' | 'club';
+      };
       /** Camera while aiming */
       aimCamera?: {
         /** Height above the ball in meters */
