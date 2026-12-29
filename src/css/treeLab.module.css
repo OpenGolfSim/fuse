@@ -1,0 +1,32 @@
+.panel {
+  position: fixed;
+  top: var(--tree-lab-gap);
+  right: var(--tree-lab-gap);
+  bottom: var(--tree-lab-gap);
+  display: flex;
+  flex-direction: column;
+  width: var(--tree-lab-width);
+  z-index: var(--layer-floating-panel);
+}
+
+@media (orientation: portrait) {
+  .panel {
+    top: 50%;
+    left: var(--tree-lab-gap);
+    width: auto;
+  }
+}
+
+.icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.4em;
+  vertical-align: -0.125em;
+}
+
+.icon svg {
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}

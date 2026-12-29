@@ -184,6 +184,11 @@ export class FuseRenderer {
 
   }
 
+  /** Draws another scene straight to the canvas, bypassing the game's post-processing. */
+  renderScene(scene: Scene, camera: Camera) {
+    this.renderer.render(scene, camera);
+  }
+
   getMaxAnisotropy() {
     if (this.renderer instanceof WebGPURenderer) {
       return this.renderer.getMaxAnisotropy();

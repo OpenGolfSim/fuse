@@ -112,6 +112,28 @@ declare global {
         /** Which holes auto-play: every hole, first visit only, or par 4s and 5s */
         frequency?: 'every' | 'first' | 'long';
       };
+      /** How the ball reacts to trees; percentages are 0-100 and angles are in degrees */
+      treeCollision?: {
+        isEnabled?: boolean;
+        /** Percent of the speed into the trunk that bounces back */
+        trunkBounce?: number;
+        /** Percent of the speed along the trunk that is kept */
+        trunkSpeedKept?: number;
+        /** Chance of touching each leaf cluster the ball passes through */
+        leafHitChance?: number;
+        /** Percent of speed lost per leaf */
+        leafSpeedLoss?: number;
+        /** Largest change of direction from one leaf */
+        leafScatter?: number;
+        /** Percent of spin lost per leaf */
+        leafSpinLoss?: number;
+        /** Largest random spin added by one leaf in RPM */
+        leafSpinScatter?: number;
+        /** Chance that a leaf hit clips a hidden branch */
+        leafKickChance?: number;
+        /** Largest change of direction from a hidden branch */
+        leafKickAngle?: number;
+      };
 
     }
 

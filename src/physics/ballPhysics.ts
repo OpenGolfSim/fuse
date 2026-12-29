@@ -5,6 +5,7 @@ import EventEmitter from 'eventemitter3';
 import { UnitConversions } from '@/utils/units';
 import { CourseSurfaceProperties, CourseSurfaces, isCourseSurfaceType, CourseSurfaceType, CourseColliderType } from '@/courses/surfaces';
 import { PhysicsLookupTable, GRAVITY } from './constants';
+import type { TreeCollider } from './treeCollision';
 
 // A real Stimpmeter releases the ball at 1.83 m/s; the stimp rating is
 // how many FEET it rolls. Constant-braking physics gives:
@@ -87,6 +88,9 @@ export class BallPhysics extends EventEmitter<BallPhysicsEvents> {
   groundedFramesRequired = 10; // consecutive grounded steps before "rolling"
 
   // eventQueue: EventQueue;
+  /** Planted trees the ball can hit. */
+  trees?: TreeCollider;
+  #stepStart = new THREE.Vector3();
 
   // golf hole physics
   holeCenter = new THREE.Vector2();   // (x, z), set when the pin is placed
@@ -295,6 +299,7 @@ export class BallPhysics extends EventEmitter<BallPhysicsEvents> {
     this.holeState = 'none';
 
     this.isShotActive = true;
+    this.trees?.beginShot();
     
     if (isPutt) {
       console.log('Launching putt', JSON.stringify({ ballSpeed, hla, spinSpeed }));
@@ -455,6 +460,7 @@ export class BallPhysics extends EventEmitter<BallPhysicsEvents> {
   update(dt: number) {
     if (!this.isShotActive) return;
 
+    this.#stepStart.copy(this.#position);
     if (!this.isLanded) {
       this._updateAirPhysics(dt);
       // Ground-truth spin for landing physics — flight (#angularVel) is untouched
@@ -463,6 +469,10 @@ export class BallPhysics extends EventEmitter<BallPhysicsEvents> {
     } else {
       // Use custom ground physics once landed
       this._updateGroundPhysics(dt);
+    }
+
+    if (this.trees && this.holeState === 'none') {
+      this.trees.sweep(this.#stepStart, this.#position, this.#velocity, this.#angularVel, this.ballRadius);
     }
 
     // Set mesh position once per step from physics state

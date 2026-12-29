@@ -142,6 +142,12 @@ export class GolfBall extends EventEmitter<GolfBallEvents> {
     }
   }
 
+  /** Drops a pending 'shotEnded', for replaying a shot straight away. */
+  cancelShotEnd() {
+    clearTimeout(this.#timeout);
+    this.isShotActive = false;
+  }
+
   getPosition() {
     return this.physics.mesh.position;
   }
